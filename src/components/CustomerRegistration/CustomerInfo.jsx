@@ -17,8 +17,22 @@ export const CustomerInfo = ({ wrapInput, configs, formik, aadharRef, panRef, gs
             name: 'orderMode',
             options: [{ value: 'ONLINE', label: 'Online' }, { value: 'OFFLINE', label: 'Offline' }]
         })}
-        {wrapInput(Input, { label: 'Mobile No. 1*', name: 'mobileNo1', placeholder: 'Enter Mobile No. 1' })}
-        {wrapInput(Input, { label: 'Mobile No. 2', name: 'mobileNo2', placeholder: 'Enter Mobile No. 2' })}
+        {wrapInput(Input, {
+            label: 'Mobile No. 1*',
+            name: 'mobileNo1',
+            placeholder: 'Enter 10-digit Mobile No. 1',
+            maxLength: 10,
+            type: 'tel',
+            inputProps: { inputMode: 'numeric', pattern: '[0-9]*', maxLength: 10 }
+        })}
+        {wrapInput(Input, {
+            label: 'Mobile No. 2',
+            name: 'mobileNo2',
+            placeholder: 'Enter 10-digit Mobile No. 2',
+            maxLength: 10,
+            type: 'tel',
+            inputProps: { inputMode: 'numeric', pattern: '[0-9]*', maxLength: 10 }
+        })}
         {wrapInput(Input, { label: 'Landline No.', name: 'landlineNo', placeholder: 'Enter Landline No.' })}
         {wrapInput(Input, { label: 'Email ID*', name: 'emailId', placeholder: 'Enter Email ID' })}
         {wrapInput(Input, { label: 'Business Email', name: 'businessEmail', placeholder: 'Enter Business Email' })}

@@ -117,8 +117,13 @@ export default function RegisterCustomer() {
             })
         ).min(1, 'At least one shipping address is required'),
         ownerName: Yup.string().required('Proprietor/Partner Name is required'),
-        mobileNo1: Yup.string().matches(/^\d{10}$/, 'Mobile No. must be 10 digits').required('Mobile No. 1 is required'),
-        mobileNo2: Yup.string().matches(/^\d{10}$/, 'Mobile No. must be 10 digits').nullable(),
+        mobileNo1: Yup.string()
+            .required('Mobile No. 1 is required')
+            .matches(/^[0-9]{10}$/, 'Mobile No. 1 must be exactly 10 digits'),
+        mobileNo2: Yup.string()
+            .test('mobile2-format', 'Mobile No. 2 must be exactly 10 digits', val => !val || /^[0-9]{10}$/.test(val))
+            .nullable()
+            .optional(),
         businessEmail: Yup.string().email('Invalid email').nullable().optional(),
         zoneRefId: Yup.string().required('Zone is required'),
         salesPersonRefId: Yup.string().required('Sales Person is required'),
@@ -209,14 +214,27 @@ export default function RegisterCustomer() {
         validateOnBlur: true,
         onSubmit: async (values) => {
             const getLabel = (list, id, labelKey = 'name') => {
-                const item = list.find(item => item._id === id);
+                if (!list || !Array.isArray(list)) return '';
+                const item = list.find(item => String(item._id) === String(id));
                 if (!item) return '';
-                return item[labelKey] || item;
+                return item[labelKey] !== undefined ? item[labelKey] : item;
             };
+
+            const resolvedDraftCustomerId = draftCustomerId || searchParams.get('draftId') || undefined;
+
+            const resolvedCreditDays = (function() {
+                const label = getLabel(configs.creditDays, values.creditDaysRefId, 'days');
+                if (label !== undefined && label !== null && typeof label !== 'object') return String(label);
+                if (typeof values.creditDays === 'object' && values.creditDays !== null) {
+                    return String(values.creditDays.days ?? values.creditDays.name ?? values.creditDays.value ?? '');
+                }
+                return String(values.creditDays ?? '');
+            })();
 
             const payload = {
                 ...values,
-                draftEmployeeId: draftCustomerId || undefined,
+                draftCustomerId: resolvedDraftCustomerId,
+                draftId: resolvedDraftCustomerId,
                 businessType: getLabel(configs.businessTypes || [], values.businessTypeRefId),
                 salesPerson: getLabel(configs.salesPersons, values.salesPersonRefId, 'employeeName'),
                 gstType: getLabel(configs.gstTypes, values.gstTypeRefId),
@@ -224,6 +242,8 @@ export default function RegisterCustomer() {
                 gstNumber: values.gstNumber,
                 gstCertificateImg: values.gstCertificateImg,
                 businessEmail: values.businessEmail?.trim() || undefined,
+                mobileNo1: values.mobileNo1?.trim() || undefined,
+                mobileNo2: values.mobileNo2?.trim() || undefined,
                 aadharCard: values.aadharCard?.trim() || undefined,
                 aadharCardImg: values.aadharCardImg || undefined,
                 panCard: values.panCard?.trim() || undefined,
@@ -232,7 +252,8 @@ export default function RegisterCustomer() {
                 specificLab: getLabel(configs.specificLabs, values.specificLabRefId),
                 plant: getLabel(configs.plants, values.plantRefId),
                 fittingCenter: getLabel(configs.fittingCenters, values.fittingCenterRefId),
-                creditDays: getLabel(configs.creditDays, values.creditDaysRefId, 'days')?.toString(),
+                creditDays: resolvedCreditDays,
+                creditDaysRefId: values.creditDaysRefId,
                 courierName: getLabel(configs.courierNames, values.courierNameRefId),
                 courierTime: getLabel(configs.courierTimes, values.courierTimeRefId, 'time'),
                 creditLimit: Number(values.creditLimit) || 0,
@@ -858,25 +879,41 @@ export default function RegisterCustomer() {
         try {
             const values = formik.values;
             const getLabel = (list, id, labelKey = 'name') => {
-                if (!list || !id) return '';
-                const item = list.find(item => item._id === id);
+                if (!list || !id || !Array.isArray(list)) return '';
+                const item = list.find(item => String(item._id) === String(id));
                 if (!item) return '';
-                return item[labelKey] || item;
+                return item[labelKey] !== undefined ? item[labelKey] : item;
             };
+
+            const resolvedDraftCustomerId = draftCustomerId || searchParams.get('draftId') || undefined;
+
+            const resolvedCreditDays = (function() {
+                const label = getLabel(configs.creditDays, values.creditDaysRefId, 'days');
+                if (label !== undefined && label !== null && typeof label !== 'object') return String(label);
+                if (typeof values.creditDays === 'object' && values.creditDays !== null) {
+                    return String(values.creditDays.days ?? values.creditDays.name ?? values.creditDays.value ?? '');
+                }
+                return String(values.creditDays ?? '');
+            })();
 
             const draftPayload = {
                 ...values,
-                draftEmployeeId: draftCustomerId || undefined,
+                draftCustomerId: resolvedDraftCustomerId,
+                draftId: resolvedDraftCustomerId,
                 businessType: getLabel(configs.businessTypes || [], values.businessTypeRefId),
                 salesPerson: getLabel(configs.salesPersons, values.salesPersonRefId, 'employeeName'),
                 gstType: getLabel(configs.gstTypes, values.gstTypeRefId),
+                gstTypeRefId: values.gstTypeRefId,
                 zone: getLabel(configs.zones, values.zoneRefId, 'zone'),
                 specificLab: getLabel(configs.specificLabs, values.specificLabRefId),
                 plant: getLabel(configs.plants, values.plantRefId),
                 fittingCenter: getLabel(configs.fittingCenters, values.fittingCenterRefId),
-                creditDays: getLabel(configs.creditDays, values.creditDaysRefId, 'days')?.toString(),
+                creditDays: resolvedCreditDays,
+                creditDaysRefId: values.creditDaysRefId,
                 courierName: getLabel(configs.courierNames, values.courierNameRefId),
                 courierTime: getLabel(configs.courierTimes, values.courierTimeRefId, 'time'),
+                mobileNo1: values.mobileNo1?.trim() || undefined,
+                mobileNo2: values.mobileNo2?.trim() || undefined,
                 creditLimit: Number(values.creditLimit) || 0,
                 finalDiscount: Number(values.finalDiscount) || 0,
                 IsGSTRegistered: values.gstType?.toLowerCase() !== 'un-registered' && values.gstType?.toLowerCase() !== 'unregistered',
@@ -1029,8 +1066,15 @@ export default function RegisterCustomer() {
                     onToggleRejection={(fieldName) => dispatch(toggleFieldRejection({ fieldName }))}
                     error={fieldTouched && fieldError ? (typeof fieldError === 'string' ? { message: fieldError } : fieldError) : null}
                     onChange={(e) => {
-                        if (customOnChange) customOnChange(e);
-                        else formik.handleChange(e);
+                        if (['mobileNo1', 'mobileNo2'].includes(props.name)) {
+                            const digits = (e.target.value || '').replace(/\D/g, '').slice(0, 10);
+                            formik.setFieldValue(props.name, digits);
+                            if (customOnChange) customOnChange(e);
+                        } else if (customOnChange) {
+                            customOnChange(e);
+                        } else {
+                            formik.handleChange(e);
+                        }
                     }}
                     onBlur={formik.handleBlur}
                     value={rest.value !== undefined ? rest.value : (fieldValue ?? '')}
@@ -1094,7 +1138,18 @@ export default function RegisterCustomer() {
 
             case 3: // Contact Information
                 const contactFields = ['ownerName', 'mobileNo1', 'zoneRefId', 'salesPersonRefId'];
-                return contactFields.every(f => !!values[f]) && !errors.ownerName && !errors.mobileNo1 && !errors.zoneRefId && !errors.salesPersonRefId && !errors.businessEmail;
+                const hasRequiredContactFields = contactFields.every(f => !!values[f]);
+                const isMobile1Valid = /^[0-9]{10}$/.test(values.mobileNo1 || '');
+                const isMobile2Valid = !values.mobileNo2 || /^[0-9]{10}$/.test(values.mobileNo2);
+                return hasRequiredContactFields &&
+                    isMobile1Valid &&
+                    isMobile2Valid &&
+                    !errors.ownerName &&
+                    !errors.mobileNo1 &&
+                    !errors.mobileNo2 &&
+                    !errors.zoneRefId &&
+                    !errors.salesPersonRefId &&
+                    !errors.businessEmail;
 
             case 4: // Overview
                 return true;
@@ -1127,7 +1182,7 @@ export default function RegisterCustomer() {
                     uploading={uploading}
                 />
             );
-            case 3: return <ContactInformation wrapInput={wrapInput} configs={configs} />;
+            case 3: return <ContactInformation formik={formik} wrapInput={wrapInput} configs={configs} isReadOnlyMode={isReadOnlyMode} />;
             case 4: return <Overview formik={formik} configs={configs} isSalesUser={isSalesUser} />;
             default: return null;
         }

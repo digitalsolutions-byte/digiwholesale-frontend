@@ -25,10 +25,12 @@ export const mapCustomerToFormValues = (customer, configs = {}) => {
         if (!obj) return '';
         if (typeof obj === 'string') {
             // If it's already an ID, try to get the label from list
-            const item = (list || []).find(i => i._id === obj);
-            return item ? (item[labelKey] || item) : obj;
+            const item = (list || []).find(i => String(i._id) === String(obj));
+            return item ? (item[labelKey] !== undefined ? item[labelKey] : item) : obj;
         }
-        return obj.name || obj.employeeName || obj.zone || obj.days || obj.time || '';
+        if (obj[labelKey] !== undefined) return obj[labelKey];
+        if (obj.days !== undefined) return obj.days;
+        return obj.name || obj.employeeName || obj.zone || obj.time || '';
     };
 
     const getRefId = (obj, list, labelKey = 'name') => {
@@ -92,6 +94,9 @@ export const mapCustomerToFormValues = (customer, configs = {}) => {
         specificLabRefId: getRefId(customer.specificLab, configs.specificLabs),
         plantRefId: getRefId(customer.plant, configs.plants),
         fittingCenterRefId: getRefId(customer.fittingCenter, configs.fittingCenters),
+        creditDays: (typeof customer.creditDays === 'object' && customer.creditDays !== null)
+            ? String(customer.creditDays.name ?? customer.creditDays.days ?? '')
+            : (customer.creditDays !== undefined && customer.creditDays !== null ? String(customer.creditDays) : ''),
         creditDaysRefId: getRefId(customer.creditDays || customer.creditDaysRefId, configs.creditDays, 'days'),
         businessTypeRefId: getRefId(customer.businessType || customer.businessTypeRefId, configs.businessTypes || []),
         courierNameRefId: getRefId(customer.courierName, configs.courierNames),
