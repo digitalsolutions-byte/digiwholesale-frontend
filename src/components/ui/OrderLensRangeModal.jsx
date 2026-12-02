@@ -354,7 +354,7 @@ export default function OrderLensRangeModal({ isOpen, onClose, configs, onAddPro
             ? { id: selectedVendor._id || selectedVendor.vendorNumber, name: selectedVendor.name }
             : (form.vendorId ? { id: form.vendorId, name: form.vendorId } : undefined);
 
-        const chosenColor = form.color?.trim() || "BLACK";
+        const chosenColor = (isFrameOrGlass || isContactLens) ? (form.color?.trim() || "BLACK") : "";
 
         const productsToCreate = previewRows.map(({ sph, cyl, addition, buyingPrice, sellingPrice, price, mrp, qty }, i) => {
             const hasPower = (sph && sph !== "0.00") || (cyl && cyl !== "0.00") || addition;
@@ -543,7 +543,7 @@ export default function OrderLensRangeModal({ isOpen, onClose, configs, onAddPro
                         </div>
 
                         {/* Common Row 1 */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div className={`grid grid-cols-1 sm:grid-cols-2 ${!isLens ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-3 sm:gap-4`}>
                             <div>
                                 <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Product Name *</label>
                                 <input name="productName" type="text" className={inputCls} placeholder={isFrameOrGlass ? "e.g. AVIATOR TITANIUM CLASSIC" : "e.g. CR39 SINGLE VISION"} value={form.productName} onChange={handleFormChange} />
@@ -562,30 +562,32 @@ export default function OrderLensRangeModal({ isOpen, onClose, configs, onAddPro
                                     {(configs?.brand || []).map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
                                 </select>
                             </div>
-                            <div>
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Color *</label>
-                                <input
-                                    name="color"
-                                    type="text"
-                                    className={inputCls}
-                                    placeholder="e.g. BLACK, GOLD, CLEAR"
-                                    value={form.color}
-                                    onChange={handleFormChange}
-                                    list="color-range-modal-options"
-                                />
-                                <datalist id="color-range-modal-options">
-                                    <option value="BLACK" />
-                                    <option value="GOLD" />
-                                    <option value="SILVER" />
-                                    <option value="GUNMETAL" />
-                                    <option value="BROWN" />
-                                    <option value="TORTOISE" />
-                                    <option value="TRANSPARENT / CLEAR" />
-                                    <option value="BLUE" />
-                                    <option value="GREY" />
-                                    <option value="MATTE BLACK" />
-                                </datalist>
-                            </div>
+                            {!isLens && (
+                                <div>
+                                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Color *</label>
+                                    <input
+                                        name="color"
+                                        type="text"
+                                        className={inputCls}
+                                        placeholder="e.g. BLACK, GOLD, CLEAR"
+                                        value={form.color}
+                                        onChange={handleFormChange}
+                                        list="color-range-modal-options"
+                                    />
+                                    <datalist id="color-range-modal-options">
+                                        <option value="BLACK" />
+                                        <option value="GOLD" />
+                                        <option value="SILVER" />
+                                        <option value="GUNMETAL" />
+                                        <option value="BROWN" />
+                                        <option value="TORTOISE" />
+                                        <option value="TRANSPARENT / CLEAR" />
+                                        <option value="BLUE" />
+                                        <option value="GREY" />
+                                        <option value="MATTE BLACK" />
+                                    </datalist>
+                                </div>
+                            )}
                         </div>
 
                         {/* DYNAMIC CATEGORY-SPECIFIC ROW 2 */}
