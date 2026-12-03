@@ -594,7 +594,7 @@ const OrderWizard = () => {
         expiry: '',
         productCode: '',
         image: '',
-        color: 'BLACK',
+        color: '',
         availableColors: [],
         size: '',
         type: '',
@@ -655,6 +655,8 @@ const OrderWizard = () => {
                 const pMrp = Number(item.mrp || item.MRP || item.price) || 0;
                 const pColor = extractColor(item);
 
+                const inferredCat = item.category || ((item.sph !== undefined && item.sph !== '') || (item.cyl !== undefined && item.cyl !== '') || item.orderType?.toLowerCase() === 'rx' || item.coating || item.index ? 'LENS' : '');
+
                 return {
                     ...productTemplate,
                     productId: pId,
@@ -665,8 +667,8 @@ const OrderWizard = () => {
                     brand: item.brand || '',
                     Brand: item.brand || '',
                     brandId: item.brand || '',
-                    category: item.category || 'FRAME',
-                    categoryId: item.category || 'FRAME',
+                    category: inferredCat,
+                    categoryId: inferredCat,
                     unit: item.unit || 'piece',
                     price: Number(item.price) || 0,
                     sellingPrice: Number(item.sellingPrice || item.price) || 0,
@@ -730,6 +732,8 @@ const OrderWizard = () => {
             const pHsn = prod.hsnSac || prod.HSNSAC || prod.hsn || '';
             const pMrp = Number(prod.mrp || prod.MRP || prod.price) || 0;
 
+            const inferredProdCat = prod.category || ((prod.sph !== undefined && prod.sph !== '') || (prod.cyl !== undefined && prod.cyl !== '') || prod.orderType?.toLowerCase() === 'rx' || prod.coating || prod.index ? 'LENS' : '');
+
             base.products[0] = {
                 ...productTemplate,
                 productId: pId,
@@ -740,8 +744,8 @@ const OrderWizard = () => {
                 brand: prod.brand || '',
                 Brand: prod.brand || '',
                 brandId: prod.brand || '',
-                category: prod.category || 'FRAME',
-                categoryId: prod.category || 'FRAME',
+                category: inferredProdCat,
+                categoryId: inferredProdCat,
                 unit: prod.unit || 'piece',
                 price: Number(prod.price) || 0,
                 sellingPrice: Number(prod.sellingPrice || prod.price) || 0,
@@ -1233,8 +1237,8 @@ const OrderWizard = () => {
 
         const currentProducts = [...(formik.values.products || [])];
         const sanitizedNewProducts = newProducts.map(p => ({
-            color: p.color?.trim() || 'BLACK',
             ...p,
+            color: p.color?.trim() || '',
             powerTable: p.powerTable || {
                 R: { sph: p.sph || '', cyl: p.cyl || '', axis: p.axis || '', add: p.addition || '', dia: '70' },
                 L: { sph: p.sph || '', cyl: p.cyl || '', axis: p.axis || '', add: p.addition || '', dia: '70' }
@@ -1297,8 +1301,8 @@ const OrderWizard = () => {
             return !!(p.productName || p.brandId || p.categoryId || p.brand || p.productId);
         });
         const sanitizedNewProducts = (newProducts || []).map(p => ({
-            color: p.color?.trim() || 'BLACK',
             ...p,
+            color: p.color?.trim() || '',
             powerTable: p.powerTable || {
                 R: { sph: p.sph || '', cyl: p.cyl || '', axis: p.axis || '', add: p.addition || '', dia: '70' },
                 L: { sph: p.sph || '', cyl: p.cyl || '', axis: p.axis || '', add: p.addition || '', dia: '70' }
@@ -1354,10 +1358,10 @@ const OrderWizard = () => {
         };
 
         const determineCategory = (categoryName, prodName) => {
-            const name = (categoryName || '').toUpperCase();
-            const prodNameUpper = (prodName || '').toUpperCase();
-            if (name === 'FRAME') return 'FRAME';
-            if (name === 'SUNGLASS') return 'SUNGLASS';
+            const name = (categoryName || '').trim().toUpperCase();
+            const prodNameUpper = (prodName || '').trim().toUpperCase();
+            if (name === 'FRAME' || name === 'FRAMES') return 'FRAME';
+            if (name === 'SUNGLASS' || name === 'SUNGLASSES') return 'SUNGLASS';
             if (name.includes('CONTACT') || prodNameUpper.includes('CONTACT')) return 'CONTACT_LENS';
             // Return original category name for custom categories like LENS
             return name;
@@ -1377,8 +1381,10 @@ const OrderWizard = () => {
             const tintData = getFieldData('tints', prod.tintId);
             const treatmentData = getFieldData('treatment', prod.treatmentId);
 
-            const cat = determineCategory(categoryData?.name, productData?.name);
-            const isRx = String(prod.orderType || '').toLowerCase() === 'rx' && (cat === 'LENS' || cat === 'RX_LENS');
+            const resolvedCategoryName = categoryData?.name || prod.category || prod.categoryId || '';
+            const cat = determineCategory(resolvedCategoryName, productData?.name);
+            const isRx = String(prod.orderType || '').toLowerCase() === 'rx' && (cat === 'LENS' || cat === 'RX_LENS' || cat.includes('LENS'));
+            const isFrameOrSunglass = cat === 'FRAME' || cat === 'SUNGLASS';
 
             // Calculate discount details
             const discountAmount = parseFloat(prod.discount) || 0;
@@ -1412,10 +1418,6 @@ const OrderWizard = () => {
                 mrp: parseFloat(prod.MRP) || 0,
                 brand: prod.brand || brandData?.name || prod.Brand || '',
                 code: prod.code || prod.Code || '',
-                color: prod.color?.trim() || 'BLACK',
-                size: prod.size || prod.Size || '',
-                shape: prod.shape || prod.Shape || '',
-                dimensions: prod.dimensions || prod.Dimensions || prod.size || prod.Size || '',
                 photos: prod.photos || [],
                 orderSource: orderSourceVal
             };
@@ -1440,16 +1442,16 @@ const OrderWizard = () => {
                 baseItem.coating = coatingData?.name || prod.coating || prod.Coating || '';
             }
 
-            // Add stock-specific / contact lens fields
-            if (cat === 'FRAME' || cat === 'SUNGLASS' || cat === 'CONTACT_LENS') {
+            // Add stock-specific / frame / contact lens fields
+            if (isFrameOrSunglass || cat === 'CONTACT_LENS') {
                 baseItem.color = prod.color?.trim() || 'BLACK';
             }
-            if (cat === 'FRAME' || cat === 'SUNGLASS') {
+            if (isFrameOrSunglass) {
                 baseItem.brand = brandData?.name || prod.Brand || prod.brand || '';
                 baseItem.code = prod.Code || prod.code || '';
                 baseItem.size = prod.Size || prod.size || '';
                 baseItem.shape = prod.Shape || prod.shape || '';
-                baseItem.dimensions = prod.Dimensions || prod.dimensions || '';
+                baseItem.dimensions = prod.Dimensions || prod.dimensions || prod.Size || prod.size || '';
             }
             if (cat === 'CONTACT_LENS') {
                 baseItem.expiry = prod.expiry || undefined;
@@ -1872,16 +1874,24 @@ const OrderWizard = () => {
             });
 
             // Set other properties
+            const rawCatUpper = (catInfo.categoryName || rawProd.category || '').toUpperCase();
+            const isFrameProd = rawCatUpper.includes('FRAME') || rawCatUpper.includes('SUNGLASS');
+            const isContactProd = rawCatUpper.includes('CONTACT');
             const prodColors = Array.isArray(rawProd.colors) && rawProd.colors.length > 0
                 ? rawProd.colors
                 : (rawProd.color ? [{ color: rawProd.color }] : []);
             formik.setFieldValue(`${prefix}availableColors`, prodColors);
-            formik.setFieldValue(`${prefix}color`, prodColors.length > 0 ? prodColors[0].color : (rawProd.color || 'BLACK'));
-            formik.setFieldValue(`${prefix}size`, rawProd.size || '');
+            formik.setFieldValue(
+                `${prefix}color`,
+                prodColors.length > 0
+                    ? prodColors[0].color
+                    : (rawProd.color || ((isFrameProd || isContactProd) ? 'BLACK' : ''))
+            );
+            formik.setFieldValue(`${prefix}size`, isFrameProd ? (rawProd.size || '') : '');
             formik.setFieldValue(`${prefix}type`, rawProd.type || '');
-            formik.setFieldValue(`${prefix}shape`, rawProd.shape || '');
+            formik.setFieldValue(`${prefix}shape`, isFrameProd ? (rawProd.shape || '') : '');
             formik.setFieldValue(`${prefix}material`, rawProd.material || '');
-            formik.setFieldValue(`${prefix}dimensions`, rawProd.dimensions || '');
+            formik.setFieldValue(`${prefix}dimensions`, isFrameProd ? (rawProd.dimensions || '') : '');
             const rawDisplayImg = getProductDisplayImage(rawProd, rawProd.color);
             formik.setFieldValue(`${prefix}image`, rawDisplayImg !== "/placeholder-product.png" ? rawDisplayImg : '');
             formik.setFieldValue(`${prefix}code`, rawProd.productCode || rawProd.code || '');
@@ -2968,7 +2978,7 @@ const OrderWizard = () => {
                             disabled: isStockInhouse || !isLensCategory || isReadOnly
                         })}
 
-                        {wrapInput(
+                        {(isFrameCategory || catName.includes('CONTACT')) && wrapInput(
                             ({ label, name, placeholder, disabled }) => {
                                 const val = formik.values.products[index]?.color || '';
                                 const hexVal = parseColorToHex(val);
@@ -3031,21 +3041,21 @@ const OrderWizard = () => {
                             }
                         )}
 
-                        {wrapInput(Input, {
+                        {isFrameCategory && wrapInput(Input, {
                             label: "Size",
                             name: `${prefix}size`,
                             placeholder: "e.g., 52-18-140",
                             disabled: isReadOnly
                         })}
 
-                        {wrapInput(Input, {
+                        {isFrameCategory && wrapInput(Input, {
                             label: "Dimensions",
                             name: `${prefix}dimensions`,
                             placeholder: "e.g., 52-18-140",
                             disabled: isReadOnly
                         })}
 
-                        {wrapInput(Input, {
+                        {isFrameCategory && wrapInput(Input, {
                             label: "Shape / Type",
                             name: `${prefix}shape`,
                             placeholder: "e.g., Rectangle / Full Rim",

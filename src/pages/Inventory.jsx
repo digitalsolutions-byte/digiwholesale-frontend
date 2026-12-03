@@ -1199,6 +1199,24 @@ export function LensRangeModal({ settings, vendors, onClose, onSuccess }) {
     const [showPreview, setShowPreview] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [previewSearch, setPreviewSearch] = useState("");
+    const [nextStartCodeNum, setNextStartCodeNum] = useState(1);
+
+    useEffect(() => {
+        let isMounted = true;
+        const fetchNextCode = async () => {
+            try {
+                const s = form.prefix.trim().toUpperCase() || "DO";
+                const res = await api.get(`/api/digi/product/next-code?suffix=${encodeURIComponent(s)}`);
+                if (isMounted && res.data?.success && typeof res.data?.nextNumber === "number") {
+                    setNextStartCodeNum(res.data.nextNumber);
+                }
+            } catch {
+                // Ignore network error and fallback gracefully
+            }
+        };
+        fetchNextCode();
+        return () => { isMounted = false; };
+    }, [form.prefix]);
 
     // ── Form handlers ──
     const handleFormChange = (e) => {
@@ -1510,8 +1528,9 @@ export function LensRangeModal({ settings, vendors, onClose, onSuccess }) {
         const products = previewRows.map(({ sph, cyl, axis, addition, buyingPrice, sellingPrice, price, mrp, qty }, i) => {
             const bVal = Number(buyingPrice !== "" && buyingPrice != null ? buyingPrice : (price || 0));
             const sVal = Number(sellingPrice !== "" && sellingPrice != null ? sellingPrice : (mrp || 0));
+            const start = nextStartCodeNum || 1;
             return {
-                productCode: `${i + 1}${form.prefix.trim().toUpperCase() || "DO"}`,
+                productCode: `${start + i}${form.prefix.trim().toUpperCase() || "DO"}`,
                 productName: form.productName.trim().toUpperCase(),
                 category: form.category.trim().toUpperCase(),
                 brand: form.brand,
@@ -2093,7 +2112,7 @@ export function LensRangeModal({ settings, vendors, onClose, onSuccess }) {
                             <p className="text-xs text-gray-400 mt-5">
                                 Codes auto-generated as{" "}
                                 <span className="font-mono font-semibold text-gray-600">
-                                    1{form.prefix || "DO"}, 2{form.prefix || "DO"}, 3{form.prefix || "DO"}…
+                                    {(nextStartCodeNum || 1)}{form.prefix || "DO"}, {(nextStartCodeNum || 1) + 1}{form.prefix || "DO"}, {(nextStartCodeNum || 1) + 2}{form.prefix || "DO"}…
                                 </span>
                             </p>
                         </div>
@@ -2175,7 +2194,7 @@ export function LensRangeModal({ settings, vendors, onClose, onSuccess }) {
                                                     >
                                                         <td className="px-3 py-1.5 text-center text-gray-400">{origIdx + 1}</td>
                                                         <td className="px-3 py-1.5 text-center font-mono text-xs text-gray-700 whitespace-nowrap">
-                                                            {origIdx + 1}{form.prefix.trim().toUpperCase() || "DO"}
+                                                            {(nextStartCodeNum || 1) + origIdx}{form.prefix.trim().toUpperCase() || "DO"}
                                                         </td>
                                                         <td className="px-3 py-1.5 text-gray-700 whitespace-nowrap">
                                                             {form.productName.toUpperCase()}
@@ -6381,10 +6400,27 @@ function BulkUploadModal({ onClose }) {
     const [submitting, setSubmitting] = useState(false);
     const [result, setResult] = useState(null);
     const [prefix, setPrefix] = useState("DO");
+    const [bulkNextCodeNum, setBulkNextCodeNum] = useState(1);
     const dropRef = useRef(null);
 
     const activePrefix = prefix.trim().toUpperCase() || "DO";
     const autoCodeRows = rows.filter(r => !r.productCode);
+
+    useEffect(() => {
+        let isMounted = true;
+        const fetchBulkNextCode = async () => {
+            try {
+                const res = await api.get(`/api/digi/product/next-code?suffix=${encodeURIComponent(activePrefix)}`);
+                if (isMounted && res.data?.success && typeof res.data?.nextNumber === "number") {
+                    setBulkNextCodeNum(res.data.nextNumber);
+                }
+            } catch {
+                // Ignore network error and fallback gracefully
+            }
+        };
+        fetchBulkNextCode();
+        return () => { isMounted = false; };
+    }, [activePrefix]);
 
     const handleFieldChange = (index, field, value) => {
         const updated = [...rows];
@@ -6475,7 +6511,7 @@ function BulkUploadModal({ onClose }) {
                         <div className="bg-gray-50 border border-gray-100 rounded-2xl px-5 py-4">
                             <p className="text-sm font-semibold text-gray-800 mb-1">Step 2 — Set auto-code prefix</p>
                             <p className="text-xs text-gray-500 mb-3">
-                                Blank productCode rows get a code like <span className="font-mono font-semibold text-[#2980b9]/90">1{activePrefix}, 2{activePrefix}…</span>
+                                Blank productCode rows get a code like <span className="font-mono font-semibold text-[#2980b9]/90">{bulkNextCodeNum}{activePrefix}, {bulkNextCodeNum + 1}{activePrefix}…</span>
                             </p>
                             <div className="flex items-center gap-3">
                                 <div className="relative w-44">
@@ -6528,7 +6564,7 @@ function BulkUploadModal({ onClose }) {
                                 <div className="flex items-center gap-2 bg-[#2980b9]/10 border border-[#2980b9]/20 rounded-xl px-4 py-2">
                                     <FiTag size={13} className="text-[#2980b9]/80" />
                                     <span className="text-xs font-semibold text-[#2980b9]/90">
-                                        {autoCodeRows.length} auto-code <span className="font-mono">(1{activePrefix}, 2{activePrefix}…)</span>
+                                        {autoCodeRows.length} auto-code <span className="font-mono">({bulkNextCodeNum}{activePrefix}, {bulkNextCodeNum + 1}{activePrefix}…)</span>
                                     </span>
                                 </div>
                             )}
