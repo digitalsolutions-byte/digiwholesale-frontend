@@ -9,6 +9,7 @@ import { PATHS, routesConfig, getFirstAllowedRoute } from './routes/config';
 import ProtectedRoute from './components/ProtectedRoute';
 import DemoAgreementModal from './components/ui/DemoAgreementModal';
 import DemoWatermark from './components/ui/DemoWatermark';
+import ScreenCaptureGuard from './components/ui/ScreenCaptureGuard';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { ThemeProvider } from '@mui/material/styles';
@@ -123,6 +124,8 @@ function App() {
                 <LocalizationProvider dateAdapter={AdapterDayjs}>
                     <BrowserRouter>
                         <FeatureFlagsProvider>
+                            {/* Global Screen Recording & Screen Sharing Legal Warning */}
+                            <ScreenCaptureGuard />
                             {/* Demo features only render for authenticated users — never on login page */}
                             {isAuthenticated && <DemoAgreementModal />}
                             {isAuthenticated && <DemoWatermark />}
