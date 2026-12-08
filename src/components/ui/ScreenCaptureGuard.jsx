@@ -5,6 +5,14 @@ const SESSION_SUPPRESS_KEY = 'digioptics_capture_warning_suppressed';
 export const DEMO_GUARD_STORAGE_KEY = 'digioptics_demo_guard_enabled';
 const REPEAT_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
+export const isDemoGuardActive = () => {
+    try {
+        return localStorage.getItem(DEMO_GUARD_STORAGE_KEY) === 'true';
+    } catch {
+        return false;
+    }
+};
+
 /**
  * ScreenCaptureGuard
  *
