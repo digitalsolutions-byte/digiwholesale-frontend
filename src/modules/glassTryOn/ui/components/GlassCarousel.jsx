@@ -7,13 +7,33 @@ export default function GlassCarousel({
     onSelectGlass,
     isLoading = false,
     onOpenUploadModal,
+    onOpenUpload3DModal,
+    onDeleteCustomGlass,
 }) {
     const [activeCategory, setActiveCategory] = useState('ALL');
     const [activeShape, setActiveShape] = useState('ALL');
 
+    const categoriesList = useMemo(() => {
+        const has3D = glasses.some((g) => g.is3dReady || g.model3dUrl || g.isCustom3D);
+        const hasCustom = glasses.some((g) => g.isCustom);
+        return [
+            FRAME_CATEGORIES[0],
+            ...(has3D ? [{ id: 'MODELS_3D', label: '3D Models' }] : []),
+            ...FRAME_CATEGORIES.slice(1),
+            ...(hasCustom ? [{ id: 'CUSTOM', label: 'My Custom' }] : []),
+        ];
+    }, [glasses]);
+
     const filteredGlasses = useMemo(() => {
         return glasses.filter((glass) => {
-            const matchesCategory = activeCategory === 'ALL' || glass.category === activeCategory;
+            let matchesCategory = true;
+            if (activeCategory === 'MODELS_3D') {
+                matchesCategory = Boolean(glass.is3dReady || glass.model3dUrl || glass.isCustom3D);
+            } else if (activeCategory === 'CUSTOM') {
+                matchesCategory = Boolean(glass.isCustom);
+            } else if (activeCategory !== 'ALL') {
+                matchesCategory = glass.category === activeCategory;
+            }
             const matchesShape = activeShape === 'ALL' || glass.shape === activeShape;
             return matchesCategory && matchesShape;
         });
@@ -30,30 +50,41 @@ export default function GlassCarousel({
                     </span>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                    {onOpenUpload3DModal && (
+                        <button
+                            type="button"
+                            onClick={onOpenUpload3DModal}
+                            className="text-xs font-bold px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-xl transition-all flex items-center gap-1.5 shrink-0 border border-violet-200/80 cursor-pointer"
+                        >
+                            <span>🧊</span>
+                            Upload 3D
+                        </button>
+                    )}
+
                     {onOpenUploadModal && (
                         <button
                             type="button"
                             onClick={onOpenUploadModal}
-                            className="text-xs font-bold px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl transition-all flex items-center gap-1.5 shrink-0 border border-indigo-200/80"
+                            className="text-xs font-bold px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl transition-all flex items-center gap-1.5 shrink-0 border border-indigo-200/80 cursor-pointer"
                         >
                             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
                             </svg>
-                            Upload Frame
+                            Upload 2D
                         </button>
                     )}
 
                     {/* Category Pills */}
                     <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
-                        {FRAME_CATEGORIES.map((cat) => (
+                        {categoriesList.map((cat) => (
                             <button
                                 key={cat.id}
                                 type="button"
                                 onClick={() => setActiveCategory(cat.id)}
-                                className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-all shrink-0 ${
+                                className={`text-xs font-semibold px-2.5 py-1 rounded-lg transition-all shrink-0 cursor-pointer ${
                                     activeCategory === cat.id
-                                        ? 'bg-indigo-600 text-white shadow-xs'
+                                        ? (cat.id === 'MODELS_3D' ? 'bg-violet-600 text-white shadow-xs' : 'bg-indigo-600 text-white shadow-xs')
                                         : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                                 }`}
                             >
@@ -89,25 +120,41 @@ export default function GlassCarousel({
                 </div>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 max-h-[360px] overflow-y-auto pr-1">
-                    {/* + Upload Custom Frame Card */}
+                    {/* + Upload Custom 3D Model Card */}
+                    {onOpenUpload3DModal && (
+                        <button
+                            type="button"
+                            onClick={onOpenUpload3DModal}
+                            className="group relative bg-violet-50/35 hover:bg-violet-50/80 rounded-xl p-3 border-2 border-dashed border-violet-200 hover:border-violet-400 transition-all text-center flex flex-col items-center justify-center min-h-[140px] cursor-pointer"
+                        >
+                            <div className="w-9 h-9 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform text-sm font-black">
+                                3D
+                            </div>
+                            <p className="text-xs font-bold text-violet-900">+ Upload 3D Model</p>
+                            <p className="text-[10px] text-gray-500 mt-0.5">.GLB / .GLTF / .OBJ</p>
+                        </button>
+                    )}
+
+                    {/* + Upload Custom 2D Frame Card */}
                     {onOpenUploadModal && (
                         <button
                             type="button"
                             onClick={onOpenUploadModal}
-                            className="group relative bg-indigo-50/20 hover:bg-indigo-50/60 rounded-xl p-3 border-2 border-dashed border-indigo-200 hover:border-indigo-400 transition-all text-center flex flex-col items-center justify-center min-h-[140px]"
+                            className="group relative bg-indigo-50/20 hover:bg-indigo-50/60 rounded-xl p-3 border-2 border-dashed border-indigo-200 hover:border-indigo-400 transition-all text-center flex flex-col items-center justify-center min-h-[140px] cursor-pointer"
                         >
                             <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
                                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                                 </svg>
                             </div>
-                            <p className="text-xs font-bold text-indigo-900">+ Upload Frame</p>
+                            <p className="text-xs font-bold text-indigo-900">+ Upload 2D Frame</p>
                             <p className="text-[10px] text-gray-500 mt-0.5">1 or 3 Angles</p>
                         </button>
                     )}
 
                     {filteredGlasses.map((glass) => {
                         const isSelected = selectedGlass?.id === glass.id;
+                        const has3D = Boolean(glass.is3dReady || glass.model3dUrl || glass.isCustom3D);
                         return (
                             <button
                                 key={glass.id}
@@ -120,8 +167,18 @@ export default function GlassCarousel({
                                 }`}
                             >
                                 {/* Active Badge or Custom Badge */}
-                                <div className="absolute top-2 right-2 flex items-center gap-1">
-                                    {glass.isCustom && (
+                                <div className="absolute top-2 right-2 flex items-center gap-1 z-10 flex-wrap justify-end">
+                                    {has3D && (
+                                        <span className="bg-violet-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full" title="Real 3D Mesh Ready">
+                                            3D {(glass.format || glass.model3dFormat || 'GLB').toUpperCase()}
+                                        </span>
+                                    )}
+                                    {glass.calibration && (
+                                        <span className="bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full" title="Calibrated Optical Anchors">
+                                            🎯
+                                        </span>
+                                    )}
+                                    {glass.isCustom && !glass.calibration && !glass.isCustom3D && (
                                         <span className="bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
                                             Custom
                                         </span>
@@ -131,15 +188,43 @@ export default function GlassCarousel({
                                             Active
                                         </span>
                                     )}
+                                    {glass.isCustom && onDeleteCustomGlass && (
+                                        <span
+                                            role="button"
+                                            tabIndex={0}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (window.confirm(`Delete custom frame "${glass.name}"?`)) {
+                                                    onDeleteCustomGlass(glass.id);
+                                                }
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.stopPropagation();
+                                                    onDeleteCustomGlass(glass.id);
+                                                }
+                                            }}
+                                            className="w-5 h-5 rounded-full bg-red-100 hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors cursor-pointer text-xs font-bold ml-0.5"
+                                            title="Delete custom frame"
+                                        >
+                                            ✕
+                                        </span>
+                                    )}
                                 </div>
 
                                 {/* Frame Thumbnail Preview */}
                                 <div className="h-16 flex items-center justify-center p-1 my-1">
-                                    <img
-                                        src={glass.imageUrl || glass.svg}
-                                        alt={glass.name}
-                                        className="max-h-full max-w-full object-contain group-hover:scale-110 transition-transform duration-200 drop-shadow-sm"
-                                    />
+                                    {(glass.imageUrl || glass.svg) ? (
+                                        <img
+                                            src={glass.imageUrl || glass.svg}
+                                            alt={glass.name}
+                                            className="max-h-full max-w-full object-contain group-hover:scale-110 transition-transform duration-200 drop-shadow-sm"
+                                        />
+                                    ) : (
+                                        <div className="w-full h-full rounded-lg bg-slate-900 flex items-center justify-center text-violet-300 text-xs font-black">
+                                            3D MESH
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Frame Info */}
@@ -156,7 +241,7 @@ export default function GlassCarousel({
                                         </p>
                                     ) : (
                                         <p className="text-[10px] text-emerald-600 font-semibold mt-0.5">
-                                            {glass.images ? '3D 3-Angles' : '2.5D Ready'}
+                                            {has3D ? '3D Mesh + 2.5D' : (glass.images ? '3D 3-Angles' : '2.5D Ready')}
                                         </p>
                                     )}
                                 </div>

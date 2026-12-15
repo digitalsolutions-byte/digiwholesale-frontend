@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { FRAME_CATEGORIES, FRAME_SHAPES, TRYON_TABS } from '../../constants';
 import { SAMPLE_MODELS } from '../../constants/sampleModels';
 import { ADJUSTMENT_LIMITS } from '../../config/defaults';
+import LensSimulatorPanel from './LensSimulatorPanel';
+import BackgroundSelector from './BackgroundSelector';
 
 export default function TryOnDrawer({
     isOpen,
@@ -14,6 +16,10 @@ export default function TryOnDrawer({
     recommendedFilter,
     onToggleRecommendedFilter,
     onOpenUploadGlassModal,
+    onOpenUpload3DModal,
+    onDeleteCustomGlass,
+    tryOnMode = '2.5D',
+    onSwitchTryOnMode,
     // Models & Camera
     activeTab,
     setActiveTab,
@@ -26,15 +32,30 @@ export default function TryOnDrawer({
     transforms,
     updateTransform,
     resetTransforms,
+    transforms3d,
+    updateTransform3d,
+    // Lens & Coating Simulation
+    lensConfig,
+    onUpdateLens,
+    onApplyPreset,
+    onResetLens,
+    // Studio Background
+    backgroundConfig,
+    onApplyBackgroundPreset,
+    onSelectBackgroundColor,
+    onUploadBackgroundImage,
     hideGlasses,
     setHideGlasses,
     showFaceMesh,
     setShowFaceMesh,
     poseInfo,
-    // AI Face Shape
+    // AI Face Shape & Optical Biometrics
     faceShapeInfo,
-    // Save snapshot
+    biometrics,
+    frameFit,
+    // Save snapshot & Order Handoff
     onSaveSnapshot,
+    onAddToOrder,
 }) {
     const [drawerTab, setDrawerTab] = useState('FRAMES'); // 'FRAMES' | 'FACE_CAM' | 'CALIBRATION' | 'AI_SHAPE'
     const [frameCategory, setFrameCategory] = useState('ALL');
@@ -42,9 +63,26 @@ export default function TryOnDrawer({
 
     if (!isOpen) return null;
 
+    // Dynamic categories including 3D models & custom uploads
+    const drawerCategories = [
+        FRAME_CATEGORIES[0],
+        ...(glasses.some((g) => g.is3dReady || g.model3dUrl || g.isCustom3D)
+            ? [{ id: 'MODELS_3D', label: '3D Models' }]
+            : []),
+        ...FRAME_CATEGORIES.slice(1),
+        ...(glasses.some((g) => g.isCustom) ? [{ id: 'CUSTOM', label: 'My Custom' }] : []),
+    ];
+
     // Filter glasses
     const filteredGlasses = glasses.filter((glass) => {
-        const matchesCategory = frameCategory === 'ALL' || glass.category === frameCategory;
+        let matchesCategory = true;
+        if (frameCategory === 'MODELS_3D') {
+            matchesCategory = Boolean(glass.is3dReady || glass.model3dUrl || glass.isCustom3D);
+        } else if (frameCategory === 'CUSTOM') {
+            matchesCategory = Boolean(glass.isCustom);
+        } else if (frameCategory !== 'ALL') {
+            matchesCategory = glass.category === frameCategory;
+        }
         const matchesShape = frameShape === 'ALL' || glass.shape === frameShape;
         const matchesRecommended = !recommendedFilter || recommendedFilter.length === 0 || recommendedFilter.includes(glass.shape);
         return matchesCategory && matchesShape && matchesRecommended;
@@ -100,6 +138,28 @@ export default function TryOnDrawer({
                     </div>
 
                     <div className="flex items-center gap-2">
+                        {onSwitchTryOnMode && (
+                            <div className="flex items-center bg-slate-900 border border-slate-700 p-0.5 rounded-lg text-[10px] font-bold">
+                                <button
+                                    type="button"
+                                    onClick={() => onSwitchTryOnMode('2.5D')}
+                                    className={`px-2 py-1 rounded-md cursor-pointer transition-all ${
+                                        tryOnMode === '2.5D' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    2.5D
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => onSwitchTryOnMode('3D')}
+                                    className={`px-2 py-1 rounded-md cursor-pointer transition-all ${
+                                        tryOnMode === '3D' ? 'bg-violet-600 text-white' : 'text-slate-400 hover:text-white'
+                                    }`}
+                                >
+                                    3D
+                                </button>
+                            </div>
+                        )}
                         <button
                             type="button"
                             onClick={onClose}
@@ -112,11 +172,11 @@ export default function TryOnDrawer({
                 </div>
 
                 {/* Drawer Top Navigation Tabs */}
-                <div className="grid grid-cols-4 p-2 bg-slate-950/80 border-b border-slate-800 text-xs font-semibold">
+                <div className="grid grid-cols-5 p-2 bg-slate-950/80 border-b border-slate-800 text-[11px] font-semibold gap-1">
                     <button
                         type="button"
                         onClick={() => setDrawerTab('FRAMES')}
-                        className={`py-2 px-1 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                        className={`py-2 px-1 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                             drawerTab === 'FRAMES'
                                 ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold'
                                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
@@ -128,41 +188,54 @@ export default function TryOnDrawer({
 
                     <button
                         type="button"
+                        onClick={() => setDrawerTab('LENSES')}
+                        className={`py-2 px-1 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                            drawerTab === 'LENSES'
+                                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold'
+                                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                        }`}
+                    >
+                        <span>🔬</span>
+                        <span className="truncate">Lenses</span>
+                    </button>
+
+                    <button
+                        type="button"
                         onClick={() => setDrawerTab('FACE_CAM')}
-                        className={`py-2 px-1 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                        className={`py-2 px-1 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                             drawerTab === 'FACE_CAM'
                                 ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold'
                                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                         }`}
                     >
                         <span>👤</span>
-                        <span className="truncate">Face & Cam</span>
+                        <span className="truncate">Face</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => setDrawerTab('CALIBRATION')}
-                        className={`py-2 px-1 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                        className={`py-2 px-1 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                             drawerTab === 'CALIBRATION'
                                 ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold'
                                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                         }`}
                     >
                         <span>⚙️</span>
-                        <span className="truncate">Tune Fit</span>
+                        <span className="truncate">Tune</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => setDrawerTab('AI_SHAPE')}
-                        className={`py-2 px-1 rounded-xl transition-all flex flex-col sm:flex-row items-center justify-center gap-1.5 cursor-pointer ${
+                        className={`py-2 px-1 rounded-xl transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
                             drawerTab === 'AI_SHAPE'
                                 ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold'
                                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                         }`}
                     >
                         <span>🧠</span>
-                        <span className="truncate">AI Shape</span>
+                        <span className="truncate">AI Fit</span>
                     </button>
                 </div>
 
@@ -177,22 +250,33 @@ export default function TryOnDrawer({
                                     <span className="text-xs font-bold text-slate-300">
                                         Categories ({filteredGlasses.length} frames)
                                     </span>
-                                    {onOpenUploadGlassModal && (
-                                        <button
-                                            type="button"
-                                            onClick={onOpenUploadGlassModal}
-                                            className="text-[11px] font-bold px-2.5 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
-                                        >
-                                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                                            </svg>
-                                            + Upload Custom
-                                        </button>
-                                    )}
+                                    <div className="flex items-center gap-1.5">
+                                        {onOpenUpload3DModal && (
+                                            <button
+                                                type="button"
+                                                onClick={onOpenUpload3DModal}
+                                                className="text-[11px] font-bold px-2.5 py-1 bg-violet-600/30 hover:bg-violet-600/50 text-violet-200 border border-violet-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                                            >
+                                                + 3D Model
+                                            </button>
+                                        )}
+                                        {onOpenUploadGlassModal && (
+                                            <button
+                                                type="button"
+                                                onClick={onOpenUploadGlassModal}
+                                                className="text-[11px] font-bold px-2.5 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                                                </svg>
+                                                + 2D
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-                                    {FRAME_CATEGORIES.map((cat) => (
+                                    {drawerCategories.map((cat) => (
                                         <button
                                             key={cat.id}
                                             type="button"
@@ -285,7 +369,17 @@ export default function TryOnDrawer({
                                                 }`}
                                             >
                                                 {/* Active Status Badge */}
-                                                <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                                                <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
+                                                    {(glass.is3dReady || glass.model3dUrl || glass.isCustom3D) && (
+                                                        <span className="bg-violet-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                                                            3D
+                                                        </span>
+                                                    )}
+                                                    {glass.calibration && (
+                                                        <span className="bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full" title="Calibrated Optical Anchors">
+                                                            🎯
+                                                        </span>
+                                                    )}
                                                     {glass.isCustom && (
                                                         <span className="bg-amber-500 text-slate-950 text-[9px] font-black px-1.5 py-0.5 rounded-full">
                                                             Custom
@@ -294,6 +388,28 @@ export default function TryOnDrawer({
                                                     {isSelected && (
                                                         <span className="bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
                                                             Active
+                                                        </span>
+                                                    )}
+                                                    {glass.isCustom && onDeleteCustomGlass && (
+                                                        <span
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (window.confirm(`Delete custom frame "${glass.name}"?`)) {
+                                                                    onDeleteCustomGlass(glass.id);
+                                                                }
+                                                            }}
+                                                            onKeyDown={(e) => {
+                                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                                    e.stopPropagation();
+                                                                    onDeleteCustomGlass(glass.id);
+                                                                }
+                                                            }}
+                                                            className="w-5 h-5 rounded-full bg-red-500/20 hover:bg-red-500/40 text-red-300 flex items-center justify-center transition-colors cursor-pointer text-xs font-bold ml-0.5"
+                                                            title="Delete custom frame"
+                                                        >
+                                                            ✕
                                                         </span>
                                                     )}
                                                 </div>
@@ -333,7 +449,20 @@ export default function TryOnDrawer({
                         </div>
                     )}
 
-                    {/* ===================== TAB 2: FACE & CAMERA ===================== */}
+                    {/* ===================== TAB 2: LENSES & COATINGS ===================== */}
+                    {drawerTab === 'LENSES' && lensConfig && (
+                        <div className="animate-in fade-in duration-200">
+                            <LensSimulatorPanel
+                                lensConfig={lensConfig}
+                                onUpdateLens={onUpdateLens}
+                                onApplyPreset={onApplyPreset}
+                                onResetLens={onResetLens}
+                                variant="dark"
+                            />
+                        </div>
+                    )}
+
+                    {/* ===================== TAB 3: FACE & CAMERA ===================== */}
                     {drawerTab === 'FACE_CAM' && (
                         <div className="space-y-4 animate-in fade-in duration-200">
                             {/* Subtabs: Models / Upload / Live Camera */}
@@ -470,10 +599,21 @@ export default function TryOnDrawer({
                                     </div>
                                 </div>
                             )}
+
+                            {/* Studio Background Selector */}
+                            {backgroundConfig && (
+                                <BackgroundSelector
+                                    backgroundConfig={backgroundConfig}
+                                    onApplyPreset={onApplyBackgroundPreset}
+                                    onSelectColor={onSelectBackgroundColor}
+                                    onUploadImage={onUploadBackgroundImage}
+                                    variant="dark"
+                                />
+                            )}
                         </div>
                     )}
 
-                    {/* ===================== TAB 3: CALIBRATION & 2.5D TUNING ===================== */}
+                    {/* ===================== TAB 4: CALIBRATION & 2.5D TUNING ===================== */}
                     {drawerTab === 'CALIBRATION' && (
                         <div className="space-y-4 animate-in fade-in duration-200">
                             {/* Live 2.5D Pose Telemetry HUD */}
@@ -602,13 +742,89 @@ export default function TryOnDrawer({
                                         />
                                     </button>
                                 </div>
+
+                                {/* 3D-Only Depth, Pantoscopic Tilt & Head Occlusion */}
+                                {tryOnMode === '3D' && transforms3d && updateTransform3d && (
+                                    <div className="space-y-3 pt-3 border-t border-violet-900/50">
+                                        <div className="space-y-1">
+                                            <div className="flex justify-between text-xs font-semibold text-violet-300">
+                                                <span>3D Depth Offset (Z)</span>
+                                                <span className="font-mono font-bold">{Number(transforms3d.depthZ ?? 0)}px</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min={ADJUSTMENT_LIMITS.depthZ.min}
+                                                max={ADJUSTMENT_LIMITS.depthZ.max}
+                                                step={ADJUSTMENT_LIMITS.depthZ.step}
+                                                value={Number(transforms3d.depthZ ?? 0)}
+                                                onChange={(e) => updateTransform3d('depthZ', parseFloat(e.target.value))}
+                                                className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-violet-500"
+                                            />
+                                        </div>
+
+                                        <div className="space-y-1">
+                                            <div className="flex justify-between text-xs font-semibold text-violet-300">
+                                                <span>3D Pitch Tilt</span>
+                                                <span className="font-mono font-bold">{Number(transforms3d.pitchOffsetDeg ?? 0)}°</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min={ADJUSTMENT_LIMITS.pitchOffsetDeg.min}
+                                                max={ADJUSTMENT_LIMITS.pitchOffsetDeg.max}
+                                                step={ADJUSTMENT_LIMITS.pitchOffsetDeg.step}
+                                                value={Number(transforms3d.pitchOffsetDeg ?? 0)}
+                                                onChange={(e) => updateTransform3d('pitchOffsetDeg', parseFloat(e.target.value))}
+                                                className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-violet-500"
+                                            />
+                                        </div>
+
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-medium text-violet-200">3D Temple Ear Occlusion</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateTransform3d('headOccluder', !transforms3d.headOccluder)}
+                                                className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                                                    transforms3d.headOccluder !== false ? 'bg-violet-600' : 'bg-slate-700'
+                                                }`}
+                                            >
+                                                <div
+                                                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                                                        transforms3d.headOccluder !== false ? 'translate-x-4' : 'translate-x-0'
+                                                    }`}
+                                                />
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
 
-                    {/* ===================== TAB 4: AI FACE SHAPE ===================== */}
+                    {/* ===================== TAB 4: AI FACE SHAPE & BIOMETRICS ===================== */}
                     {drawerTab === 'AI_SHAPE' && (
                         <div className="space-y-4 animate-in fade-in duration-200">
+                            {biometrics && (
+                                <div className="grid grid-cols-3 gap-2">
+                                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                                        <p className="text-[9px] font-bold uppercase text-slate-400">Binocular PD</p>
+                                        <p className="text-xs font-black font-mono text-white">{biometrics.pdMm} mm</p>
+                                        <p className="text-[9px] text-slate-400 font-mono">R {biometrics.rightPdMm} / L {biometrics.leftPdMm}</p>
+                                    </div>
+                                    <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                                        <p className="text-[9px] font-bold uppercase text-slate-400">Face Width</p>
+                                        <p className="text-xs font-black font-mono text-white">{biometrics.faceWidthMm} mm</p>
+                                        <p className="text-[9px] text-slate-400">{biometrics.method === 'IRIS' ? 'Iris-Calibrated' : 'Proportional'}</p>
+                                    </div>
+                                    {frameFit && (
+                                        <div className="bg-emerald-950/40 border border-emerald-700/40 rounded-xl p-2.5">
+                                            <p className="text-[9px] font-bold uppercase text-emerald-300">Fit ({frameFit.frameWidthMm}mm)</p>
+                                            <p className="text-xs font-black text-emerald-400 truncate">{frameFit.fitLabel}</p>
+                                            <p className="text-[9px] text-emerald-200">{frameFit.fitScore}% Score</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
                             {faceShapeInfo ? (
                                 <div className="space-y-3">
                                     {/* Face Shape Hero Card */}
@@ -713,8 +929,19 @@ export default function TryOnDrawer({
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                         </svg>
-                        Save Look
+                        Save
                     </button>
+
+                    {onAddToOrder && selectedGlass && (
+                        <button
+                            type="button"
+                            onClick={onAddToOrder}
+                            className="flex-1 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-600/30 flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                            <span>🛒</span>
+                            Order
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

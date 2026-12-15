@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { TRYON_TABS } from '../../constants';
 import { SAMPLE_MODELS } from '../../constants/sampleModels';
+import BackgroundSelector from './BackgroundSelector';
 
 export default function UploadImage({
     activeTab,
@@ -9,6 +10,10 @@ export default function UploadImage({
     onSelectFace,
     onStartCamera,
     isCameraActive,
+    backgroundConfig,
+    onApplyBackgroundPreset,
+    onSelectBackgroundColor,
+    onUploadBackgroundImage,
 }) {
     const fileInputRef = useRef(null);
 
@@ -158,6 +163,17 @@ export default function UploadImage({
                             : 'Click Start Camera below to activate your webcam.'}
                     </p>
                 </div>
+            )}
+
+            {/* Studio Background Selector (White, Color, or Custom Upload) */}
+            {backgroundConfig && (
+                <BackgroundSelector
+                    backgroundConfig={backgroundConfig}
+                    onApplyPreset={onApplyBackgroundPreset}
+                    onSelectColor={onSelectBackgroundColor}
+                    onUploadImage={onUploadBackgroundImage}
+                    variant="light"
+                />
             )}
         </div>
     );

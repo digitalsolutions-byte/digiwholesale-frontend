@@ -1,12 +1,21 @@
 import { useRef } from 'react';
+import { getLensSummaryLabel } from '../../constants';
 
 export default function FacePreview({
     canvasRef,
     canvasEvents,
     selectedGlass,
+    lensConfig,
+    backgroundConfig,
     isCameraActive,
     cameraVideoRef,
     onStopCamera,
+    mirrorCamera = true,
+    onToggleMirrorCamera,
+    tryOnMode = '2.5D',
+    onSwitchTryOnMode,
+    isLoading3dModel = false,
+    model3dError = '',
     isDragging,
     // Fullscreen and Drawer Controls
     isFullscreen = false,
@@ -20,6 +29,7 @@ export default function FacePreview({
     onSaveSnapshot,
 }) {
     const containerRef = useRef(null);
+    const isLightBg = backgroundConfig?.mode === 'COLOR' && ['#FFFFFF', '#F1F5F9', '#F8FAFC'].includes((backgroundConfig?.color || '').toUpperCase());
 
     return (
         <div
@@ -27,7 +37,9 @@ export default function FacePreview({
             className={`select-none transition-all duration-300 flex items-center justify-center ${
                 isFullscreen
                     ? 'fixed inset-0 z-40 bg-slate-950 w-screen h-screen overflow-hidden'
-                    : 'relative bg-slate-900 rounded-3xl overflow-hidden border border-slate-800 shadow-2xl min-h-[460px] max-h-[580px] w-full'
+                    : `relative rounded-3xl overflow-hidden border shadow-2xl min-h-[460px] max-h-[580px] w-full ${
+                        isLightBg ? 'bg-white border-gray-200' : 'bg-slate-900 border-slate-800'
+                    }`
             }`}
         >
             {/* Background Hidden Video element for Camera Stream */}
@@ -43,9 +55,9 @@ export default function FacePreview({
             <canvas
                 ref={canvasRef}
                 {...canvasEvents}
-                className={`max-w-full max-h-full object-contain cursor-grab active:cursor-grabbing transition-opacity duration-300 ${
+                className={`object-contain cursor-grab active:cursor-grabbing transition-opacity duration-300 ${
                     isDragging ? 'cursor-grabbing' : 'cursor-grab'
-                } ${isFullscreen ? 'w-auto h-full max-h-screen' : ''}`}
+                } ${isFullscreen ? 'w-auto h-full max-h-screen max-w-full' : 'w-full max-w-[640px] h-auto max-h-full'}`}
             />
 
             {/* Active Eyewear Floating Badge */}
@@ -56,37 +68,97 @@ export default function FacePreview({
                     }`}
                 >
                     <div className="w-9 h-9 rounded-xl bg-white/10 p-1 flex items-center justify-center border border-white/10">
-                        <img
-                            src={selectedGlass.imageUrl || selectedGlass.svg}
-                            alt=""
-                            className="max-h-full max-w-full object-contain"
-                        />
+                        {(selectedGlass.imageUrl || selectedGlass.svg) ? (
+                            <img
+                                src={selectedGlass.imageUrl || selectedGlass.svg}
+                                alt=""
+                                className="max-h-full max-w-full object-contain"
+                            />
+                        ) : (
+                            <span className="text-xs font-black text-violet-300">3D</span>
+                        )}
                     </div>
                     <div>
-                        <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider">
-                            {selectedGlass.brand || 'Currently Trying'}
+                        <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>{selectedGlass.brand || 'Currently Trying'}</span>
+                            <span className={`px-1.5 py-0.2 rounded text-[9px] font-black ${
+                                tryOnMode === '3D' ? 'bg-violet-500/30 text-violet-200 border border-violet-400/40' : 'bg-indigo-500/20 text-indigo-200'
+                            }`}>
+                                {tryOnMode}
+                            </span>
                         </p>
                         <p className="text-xs sm:text-sm font-bold text-white leading-tight">
                             {selectedGlass.name}
                         </p>
-                        {selectedGlass.price > 0 && (
-                            <p className="text-[11px] font-mono font-bold text-emerald-400">
-                                ₹{selectedGlass.price}
-                            </p>
-                        )}
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            {selectedGlass.price > 0 && (
+                                <p className="text-[11px] font-mono font-bold text-emerald-400">
+                                    ₹{selectedGlass.price}
+                                </p>
+                            )}
+                            {lensConfig && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-500/25 text-indigo-200 border border-indigo-400/30">
+                                    {getLensSummaryLabel(lensConfig)}
+                                </span>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}
 
             {/* Top Right Floating Toolbar Controls */}
             <div className="absolute top-4 right-4 flex items-center gap-2 flex-wrap justify-end">
-                {/* Live Camera Active Indicator & Stop Button */}
+                {/* 2.5D vs 3D Engine Switch */}
+                {onSwitchTryOnMode && (
+                    <div className="flex items-center bg-slate-950/85 backdrop-blur-md border border-slate-700 p-0.5 rounded-xl shadow-lg text-[11px] font-extrabold">
+                        <button
+                            type="button"
+                            onClick={() => onSwitchTryOnMode('2.5D')}
+                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                                tryOnMode === '2.5D'
+                                    ? 'bg-indigo-600 text-white shadow-xs'
+                                    : 'text-slate-300 hover:text-white'
+                            }`}
+                            title="Use 2.5D Image / SVG Try-On"
+                        >
+                            2.5D
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => onSwitchTryOnMode('3D')}
+                            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
+                                tryOnMode === '3D'
+                                    ? 'bg-violet-600 text-white shadow-xs'
+                                    : 'text-slate-300 hover:text-white'
+                            }`}
+                            title="Switch to Real-Time Three.js 3D Model Try-On"
+                        >
+                            <span>3D</span>
+                        </button>
+                    </div>
+                )}
+
+                {/* Live Camera Active Indicator, Mirror Toggle & Stop Button */}
                 {isCameraActive && (
                     <div className="flex items-center gap-1.5 bg-slate-950/80 backdrop-blur-md border border-slate-800 p-1 rounded-xl shadow-lg">
                         <span className="flex items-center gap-1 bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-lg animate-pulse">
                             <span className="w-1.5 h-1.5 rounded-full bg-white" />
                             REC LIVE
                         </span>
+                        {onToggleMirrorCamera && (
+                            <button
+                                type="button"
+                                onClick={onToggleMirrorCamera}
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                                    mirrorCamera
+                                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                                }`}
+                                title="Mirror front selfie camera horizontally"
+                            >
+                                {mirrorCamera ? 'Mirrored' : 'Mirror Off'}
+                            </button>
+                        )}
                         {onStopCamera && (
                             <button
                                 type="button"
@@ -211,6 +283,19 @@ export default function FacePreview({
                     </span>
                     <span className="text-indigo-400 group-hover:translate-x-1 transition-transform">➔</span>
                 </button>
+            )}
+
+            {/* 3D Model Loading / Error Toast Overlay */}
+            {isLoading3dModel && (
+                <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-slate-950/90 border border-violet-500/40 text-violet-200 px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xl pointer-events-none z-20">
+                    <span className="w-3 h-3 border-2 border-violet-400 border-t-transparent rounded-full animate-spin" />
+                    <span>Loading 3D Mesh...</span>
+                </div>
+            )}
+            {model3dError && !isLoading3dModel && (
+                <div className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-red-950/90 border border-red-500/50 text-red-200 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-xl z-20">
+                    3D Load Error: {model3dError}
+                </div>
             )}
 
             {/* Drag & Zoom Interaction Hint */}

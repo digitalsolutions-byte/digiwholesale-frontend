@@ -2,8 +2,8 @@
  * removeBackground.js
  * 
  * High-performance in-browser Background Removal & Alpha Isolation engine.
- * Automatically strips solid white/gray supplier backgrounds, applies edge anti-aliasing,
- * and adds semi-transparent lens glass tints so user eyes show through realistically.
+ * Automatically strips solid white/gray/light supplier backgrounds, applies edge anti-aliasing,
+ * and supports custom thresholding with real-time calibration preview.
  */
 
 // Cache processed canvases so images are only processed once
@@ -12,8 +12,8 @@ const processedImageCache = new Map();
 /**
  * Strips solid background colors (white, off-white, light gray) from a product image.
  * 
- * @param {HTMLImageElement|ImageBitmap} imageElement 
- * @param {Object} options { threshold, feather, makeLensTransparent, cacheKey }
+ * @param {HTMLImageElement|ImageBitmap|HTMLCanvasElement} imageElement 
+ * @param {Object} options { threshold, feather, cacheKey, bypassCache, customBgColor }
  * @returns {HTMLCanvasElement} Processed canvas with transparent background
  */
 export function removeBackground(imageElement, options = {}) {
@@ -21,11 +21,11 @@ export function removeBackground(imageElement, options = {}) {
 
     // SVG data URIs and transparent SVGs are natively transparent
     const src = imageElement.src || imageElement.currentSrc || '';
-    if (src.startsWith('data:image/svg+xml') || src.endsWith('.svg')) {
+    if (typeof src === 'string' && (src.startsWith('data:image/svg+xml') || src.endsWith('.svg'))) {
         return imageElement;
     }
 
-    const cacheKey = options.cacheKey || src;
+    const cacheKey = options.bypassCache ? null : (options.cacheKey || src);
     if (cacheKey && processedImageCache.has(cacheKey)) {
         return processedImageCache.get(cacheKey);
     }
@@ -59,20 +59,20 @@ export function removeBackground(imageElement, options = {}) {
         ];
 
         // If background is already transparent (alpha < 15), no processing needed
-        if (cornerColors[0].a < 15 && cornerColors[1].a < 15) {
+        if (cornerColors[0].a < 15 && cornerColors[1].a < 15 && cornerColors[2].a < 15) {
             if (cacheKey) processedImageCache.set(cacheKey, canvas);
             return canvas;
         }
 
-        // Compute average background color
-        const bg = {
+        // Determine background target color
+        const bg = options.customBgColor || {
             r: Math.round(cornerColors.reduce((sum, c) => sum + c.r, 0) / cornerColors.length),
             g: Math.round(cornerColors.reduce((sum, c) => sum + c.g, 0) / cornerColors.length),
             b: Math.round(cornerColors.reduce((sum, c) => sum + c.b, 0) / cornerColors.length),
         };
 
-        const threshold = options.threshold || 32;
-        const feather = options.feather || 20;
+        const threshold = options.threshold ?? 32;
+        const feather = options.feather ?? 18;
 
         // Process pixels to remove background cleanly
         for (let i = 0; i < data.length; i += 4) {
@@ -98,7 +98,6 @@ export function removeBackground(imageElement, options = {}) {
                 const alphaFactor = (dist - threshold) / feather;
                 data[i + 3] = Math.round(a * alphaFactor);
             }
-            // Keep interior frame colors 100% true to life without blackening
         }
 
         ctx.putImageData(imgData, 0, 0);
@@ -109,7 +108,8 @@ export function removeBackground(imageElement, options = {}) {
 
         return canvas;
     } catch (err) {
-        console.warn('Canvas pixel access restricted (CORS), returning original image:', err);
+        console.warn('Canvas pixel access restricted, returning original image:', err);
+        imageElement._corsBlocked = true;
         return imageElement;
     }
 }

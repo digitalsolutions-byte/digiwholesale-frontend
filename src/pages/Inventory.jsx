@@ -1,6 +1,7 @@
 import api from "../services/apiInstance";
 import { Icon } from "@iconify/react";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { fetchSettings } from "../store/slices/settingsSlice";
 import {
@@ -24,6 +25,8 @@ import { FiUpload, FiDownload, FiCheckCircle, FiAlertCircle, FiAlertTriangle, Fi
 
 import { createPortal } from "react-dom";
 import { getProductDisplayImage } from "../utils/productUtils";
+import { PATHS } from "../routes/paths";
+import { mapErpProductToTryOnGlass } from "../modules/glassTryOn";
 import { getBatchesForProduct, allocateManualBatch } from "../services/batchService";
 import { uploadMultipleDocuments } from "../services/bucketService";
 import LensMatrixModal from "../components/ui/LensMatrixModal";
@@ -1915,6 +1918,7 @@ export function LensRangeModal({ settings, vendors, onClose, onSuccess }) {
 
 // ─── InventoryTable ───────────────────────────────────────────────────────────
 function InventoryTable({ fromDate, setFromDate, toDate, setToDate, keyword, setKeyword, triggerSearch, setTriggerSearch, refreshTrigger }) {
+    const navigate = useNavigate();
     const [data, setData] = useState([]);
     const [filteredData, setFilteredData] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
@@ -2429,7 +2433,7 @@ function InventoryTable({ fromDate, setFromDate, toDate, setToDate, keyword, set
     // Column dimension and alignment metadata to keep compact fields from expanding
     const INVENTORY_COLUMN_META = {
         select: { width: "40px", minWidth: "40px", maxWidth: "40px", align: "text-center", px: "px-1" },
-        actions: { width: "155px", minWidth: "155px", maxWidth: "160px", align: "text-center", px: "px-1" },
+        actions: { width: "185px", minWidth: "185px", maxWidth: "195px", align: "text-center", px: "px-1" },
         createdAt: { width: "85px", minWidth: "80px", maxWidth: "90px", align: "text-center font-medium text-gray-600 text-xs", px: "px-1.5" },
         productCode: { width: "105px", minWidth: "100px", maxWidth: "115px", align: "text-center", px: "px-1.5" },
         productName: { width: "200px", minWidth: "160px", maxWidth: "250px", align: "text-left font-bold text-gray-800", px: "px-2" },
@@ -2537,6 +2541,28 @@ function InventoryTable({ fromDate, setFromDate, toDate, setToDate, keyword, set
                             className="p-1.5 rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition shadow-2xs" title="Assign / View Batches">
                             <FiLayers size={13} />
                         </button>
+                        {(product.category?.toUpperCase().includes("FRAME") || product.category?.toUpperCase().includes("SUNGLASS")) &&
+                            getProductDisplayImage(product) !== "/placeholder-product.png" && (
+                            <button
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    const tryOnGlass = mapErpProductToTryOnGlass(product);
+                                    if (tryOnGlass?.imageUrl) {
+                                        navigate(PATHS.GLASS_TRYON, {
+                                            state: {
+                                                preloadGlass: tryOnGlass,
+                                                sourceProduct: product,
+                                                selectedColor: tryOnGlass.color || "",
+                                            },
+                                        });
+                                    }
+                                }}
+                                className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white transition shadow-2xs"
+                                title="Open in Virtual Try-On Studio"
+                            >
+                                <FiEye size={13} />
+                            </button>
+                        )}
                     </div>
                 );
             },

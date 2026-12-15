@@ -624,6 +624,28 @@ const OrderWizard = () => {
                 formik.setFieldValue('products.0.image', prefillImg);
             }
 
+            // Optional Try-On Studio handoff: lens configuration & PD biometrics
+            const tryOnLens = location.state.tryOnLensConfig;
+            const tryOnBio = location.state.tryOnBiometrics;
+            if (tryOnBio?.rightPdMm && tryOnBio?.leftPdMm) {
+                formik.setFieldValue('products.0.centrationData.R.pd', String(tryOnBio.rightPdMm));
+                formik.setFieldValue('products.0.centrationData.L.pd', String(tryOnBio.leftPdMm));
+            }
+            if (tryOnLens) {
+                if (tryOnLens.label && tryOnLens.label !== 'Clear Rx') {
+                    formik.setFieldValue('products.0.tintDetails', tryOnLens.label);
+                }
+                if (tryOnLens.hasMirror) {
+                    formik.setFieldValue('products.0.hasMirror', 'yes');
+                }
+                const noteParts = [];
+                if (tryOnLens.label) noteParts.push(`Try-On Lens: ${tryOnLens.label}`);
+                if (tryOnBio?.pdMm) noteParts.push(`Est. PD: ${tryOnBio.pdMm}mm`);
+                if (noteParts.length > 0) {
+                    formik.setFieldValue('products.0.remarks', noteParts.join(' | '));
+                }
+            }
+
             if (pName) {
                 setProductNames(prev => {
                     if (prev.some(opt => (opt.value || opt) === pId || (opt.label || opt) === pName)) return prev;

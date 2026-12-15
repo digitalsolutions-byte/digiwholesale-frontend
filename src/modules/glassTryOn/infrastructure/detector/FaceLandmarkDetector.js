@@ -1,12 +1,15 @@
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision';
 import { LANDMARKS } from '../../domain/calculations/landmarkMap';
 
+const WASM_CDN_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
+const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
 /**
  * FaceLandmarkDetector.js
  * 
  * Google MediaPipe AI Face Landmarker Engine.
- * Loads 478 3D landmark neural network model and performs real-time
- * facial landmark detection on live webcam streams and static images.
+ * Loads 478 3D landmark neural network model + rigid 4x4 facial transformation matrix
+ * for optical-grade tracking on live webcam streams and static images.
  */
 export class FaceLandmarkDetector {
     constructor() {
@@ -14,6 +17,8 @@ export class FaceLandmarkDetector {
         this.isLoading = false;
         this.isReady = false;
         this.lastVideoTime = -1;
+        this._runningMode = 'VIDEO';
+        this._detectQueue = Promise.resolve();
 
         this.initPromise = this._initializeMediaPipe();
     }
@@ -22,46 +27,42 @@ export class FaceLandmarkDetector {
         if (this.isReady || this.isLoading) return;
         this.isLoading = true;
 
-        try {
-            // Load WASM binaries from CDN
-            const filesetResolver = await FilesetResolver.forVisionTasks(
-                'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-            );
+        const sharedOptions = {
+            runningMode: 'VIDEO',
+            numFaces: 1,
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+            outputFacialTransformationMatrixes: true,
+        };
 
-            // Initialize Face Landmarker with GPU delegate (with CPU fallback)
+        try {
+            const filesetResolver = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
             this.faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
                 baseOptions: {
-                    modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                    modelAssetPath: FACE_MODEL_URL,
                     delegate: 'GPU',
                 },
-                runningMode: 'VIDEO',
-                numFaces: 1,
-                minFaceDetectionConfidence: 0.5,
-                minFacePresenceConfidence: 0.5,
-                minTrackingConfidence: 0.5,
-                outputFacialTransformationMatrixes: true,
+                ...sharedOptions,
             });
 
+            this._runningMode = 'VIDEO';
             this.isReady = true;
             this.isLoading = false;
-            console.log('✅ Google MediaPipe Face Landmarker initialized successfully (GPU/WASM).');
         } catch (err) {
             console.warn('MediaPipe GPU initialization failed, attempting CPU mode...', err);
             try {
-                const filesetResolver = await FilesetResolver.forVisionTasks(
-                    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
-                );
+                const filesetResolver = await FilesetResolver.forVisionTasks(WASM_CDN_URL);
                 this.faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
                     baseOptions: {
-                        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                        modelAssetPath: FACE_MODEL_URL,
                         delegate: 'CPU',
                     },
-                    runningMode: 'VIDEO',
-                    numFaces: 1,
+                    ...sharedOptions,
                 });
+                this._runningMode = 'VIDEO';
                 this.isReady = true;
                 this.isLoading = false;
-                console.log('✅ Google MediaPipe Face Landmarker initialized in CPU fallback mode.');
             } catch (cpuErr) {
                 console.error('Failed to initialize MediaPipe Face Landmarker:', cpuErr);
                 this.isLoading = false;
@@ -70,29 +71,35 @@ export class FaceLandmarkDetector {
     }
 
     /**
-     * Detects 478 landmarks from a live HTMLVideoElement in real-time.
-     * @param {HTMLVideoElement} videoElement 
-     * @param {number} width Canvas width
-     * @param {number} height Canvas height
-     * @returns {Object|null} { landmarks, keypoints, confidence, rawLandmarks }
+     * Detects 478 landmarks + 4x4 transformation matrix from a live video/canvas frame.
+     * Passing `frameKey` (typically `videoElement.currentTime`) avoids redundant inference on duplicate frames.
      */
-    detectVideo(videoElement, width = 640, height = 480) {
-        if (!this.isReady || !this.faceLandmarker || !videoElement || videoElement.readyState < 2) {
+    detectVideo(frameSource, width = 640, height = 520, frameKey = null) {
+        if (!this.isReady || !this.faceLandmarker || !frameSource) {
+            return null;
+        }
+        if (frameSource instanceof HTMLVideoElement && frameSource.readyState < 2) {
+            return null;
+        }
+        if (this._runningMode !== 'VIDEO') {
             return null;
         }
 
-        const currentTime = videoElement.currentTime;
-        if (currentTime === this.lastVideoTime) {
+        const key = frameKey ?? (frameSource instanceof HTMLVideoElement ? frameSource.currentTime : null);
+        if (key !== null && key === this.lastVideoTime) {
             return null;
         }
-        this.lastVideoTime = currentTime;
+        if (key !== null) {
+            this.lastVideoTime = key;
+        }
 
         try {
-            const results = this.faceLandmarker.detectForVideo(videoElement, performance.now());
+            const results = this.faceLandmarker.detectForVideo(frameSource, performance.now());
             if (results?.faceLandmarks && results.faceLandmarks.length > 0) {
-                const srcW = videoElement.videoWidth || width;
-                const srcH = videoElement.videoHeight || height;
-                return this._formatLandmarks(results.faceLandmarks[0], width, height, srcW, srcH);
+                const srcW = frameSource.videoWidth || frameSource.width || width;
+                const srcH = frameSource.videoHeight || frameSource.height || height;
+                const matrixData = results.facialTransformationMatrixes?.[0]?.data || null;
+                return this._formatLandmarks(results.faceLandmarks[0], width, height, srcW, srcH, matrixData);
             }
         } catch (err) {
             console.warn('Frame detection error:', err);
@@ -102,13 +109,10 @@ export class FaceLandmarkDetector {
     }
 
     /**
-     * Detects landmarks from a static HTMLImageElement or ImageBitmap.
-     * @param {HTMLImageElement} imageElement 
-     * @param {number} width Canvas width
-     * @param {number} height Canvas height
-     * @returns {Promise<Object|null>}
+     * Detects 478 landmarks + 4x4 transformation matrix from a static HTMLImageElement.
+     * Serializes runningMode switches so concurrent StrictMode mounts never race.
      */
-    async detectImage(imageElement, width = 640, height = 480) {
+    async detectImage(imageElement, width = 640, height = 520) {
         if (!this.isReady) {
             await this.initPromise;
         }
@@ -117,29 +121,53 @@ export class FaceLandmarkDetector {
             return this._fallbackGeometric(width, height);
         }
 
-        try {
-            // Switch running mode to IMAGE for single photo if needed
-            await this.faceLandmarker.setOptions({ runningMode: 'IMAGE' });
-            const results = this.faceLandmarker.detect(imageElement);
-            // Switch back to VIDEO for streaming
-            await this.faceLandmarker.setOptions({ runningMode: 'VIDEO' });
+        const runTask = async () => {
+            try {
+                if (imageElement.complete === false || (imageElement.naturalWidth === 0 && imageElement.width === 0)) {
+                    return this._fallbackGeometric(width, height);
+                }
 
-            if (results?.faceLandmarks && results.faceLandmarks.length > 0) {
-                const srcW = imageElement.naturalWidth || imageElement.width || width;
-                const srcH = imageElement.naturalHeight || imageElement.height || height;
-                return this._formatLandmarks(results.faceLandmarks[0], width, height, srcW, srcH);
+                if (this._runningMode !== 'IMAGE') {
+                    await this.faceLandmarker.setOptions({ runningMode: 'IMAGE' });
+                    this._runningMode = 'IMAGE';
+                }
+
+                const results = this.faceLandmarker.detect(imageElement);
+                if (results?.faceLandmarks && results.faceLandmarks.length > 0) {
+                    const srcW = imageElement.naturalWidth || imageElement.width || width;
+                    const srcH = imageElement.naturalHeight || imageElement.height || height;
+                    const matrixData = results.facialTransformationMatrixes?.[0]?.data || null;
+                    return this._formatLandmarks(results.faceLandmarks[0], width, height, srcW, srcH, matrixData);
+                }
+            } catch (err) {
+                console.warn('Image detection error, using calibrated fallback:', err);
+            } finally {
+                try {
+                    if (this._runningMode !== 'VIDEO') {
+                        await this.faceLandmarker.setOptions({ runningMode: 'VIDEO' });
+                        this._runningMode = 'VIDEO';
+                    }
+                } catch {
+                    // Ignore restore failure
+                }
             }
-        } catch (err) {
-            console.warn('Image detection error, using calibrated fallback:', err);
-        }
 
-        return this._fallbackGeometric(width, height);
+            return this._fallbackGeometric(width, height);
+        };
+
+        const queued = this._detectQueue.then(runTask, runTask);
+        this._detectQueue = queued.catch(() => {});
+        return queued;
     }
 
     /**
-     * Helper to format normalized [0, 1] landmarks into pixel coordinates with exact object-fit mapping.
+     * Exposes centered geometric anchors while MediaPipe WASM is warming up.
      */
-    _formatLandmarks(rawList, canvasWidth, canvasHeight, sourceWidth = canvasWidth, sourceHeight = canvasHeight) {
+    getFallbackLandmarks(width = 640, height = 520) {
+        return this._fallbackGeometric(width, height);
+    }
+
+    _formatLandmarks(rawList, canvasWidth, canvasHeight, sourceWidth = canvasWidth, sourceHeight = canvasHeight, transformationMatrix = null) {
         const cw = canvasWidth;
         const ch = canvasHeight;
         const iw = sourceWidth || cw;
@@ -161,6 +189,7 @@ export class FaceLandmarkDetector {
         return {
             landmarks,
             rawLandmarks: rawList,
+            transformationMatrix,
             keypoints: {
                 leftEye: landmarks[LANDMARKS.LEFT_PUPIL] || landmarks[LANDMARKS.LEFT_EYE_OUTER],
                 rightEye: landmarks[LANDMARKS.RIGHT_PUPIL] || landmarks[LANDMARKS.RIGHT_EYE_OUTER],
@@ -178,9 +207,6 @@ export class FaceLandmarkDetector {
         };
     }
 
-    /**
-     * Fallback calibrated geometric estimation if model is loading or face is obscured.
-     */
     _fallbackGeometric(width, height) {
         const cx = width * 0.50;
         const cy = height * 0.44;
@@ -191,13 +217,16 @@ export class FaceLandmarkDetector {
         const landmarks = new Array(478).fill(null);
         landmarks[LANDMARKS.FOREHEAD_TOP] = { x: cx, y: cy - faceH * 0.48, z: 0 };
         landmarks[LANDMARKS.NOSE_BRIDGE_TOP] = { x: cx, y: cy - 4, z: 0 };
+        landmarks[LANDMARKS.NOSE_BRIDGE_MID] = { x: cx, y: cy + 2, z: 0 };
         landmarks[LANDMARKS.NOSE_TIP] = { x: cx, y: cy + 36, z: 0 };
         landmarks[LANDMARKS.CHIN_BOTTOM] = { x: cx, y: cy + faceH * 0.52, z: 0 };
 
-        landmarks[LANDMARKS.LEFT_EYE_OUTER] = { x: cx - eyeHalfDist - 20, y: cy, z: 0 };
+        landmarks[LANDMARKS.LEFT_EYE_OUTER] = { x: cx - eyeHalfDist - 18, y: cy, z: 0 };
         landmarks[LANDMARKS.LEFT_PUPIL] = { x: cx - eyeHalfDist, y: cy, z: 0 };
+        landmarks[LANDMARKS.LEFT_EYE_INNER] = { x: cx - eyeHalfDist + 18, y: cy, z: 0 };
+        landmarks[LANDMARKS.RIGHT_EYE_INNER] = { x: cx + eyeHalfDist - 18, y: cy, z: 0 };
         landmarks[LANDMARKS.RIGHT_PUPIL] = { x: cx + eyeHalfDist, y: cy, z: 0 };
-        landmarks[LANDMARKS.RIGHT_EYE_OUTER] = { x: cx + eyeHalfDist + 20, y: cy, z: 0 };
+        landmarks[LANDMARKS.RIGHT_EYE_OUTER] = { x: cx + eyeHalfDist + 18, y: cy, z: 0 };
 
         landmarks[LANDMARKS.LEFT_TEMPLE] = { x: cx - cheekHalfW * 0.95, y: cy - 18, z: 0 };
         landmarks[LANDMARKS.RIGHT_TEMPLE] = { x: cx + cheekHalfW * 0.95, y: cy - 18, z: 0 };
@@ -206,10 +235,11 @@ export class FaceLandmarkDetector {
 
         return {
             landmarks,
+            transformationMatrix: null,
             keypoints: {
                 leftEye: landmarks[LANDMARKS.LEFT_PUPIL],
                 rightEye: landmarks[LANDMARKS.RIGHT_PUPIL],
-                noseBridge: landmarks[LANDMARKS.NOSE_BRIDGE_TOP],
+                noseBridge: landmarks[LANDMARKS.NOSE_BRIDGE_MID],
                 noseTip: landmarks[LANDMARKS.NOSE_TIP],
                 chin: landmarks[LANDMARKS.CHIN_BOTTOM],
                 forehead: landmarks[LANDMARKS.FOREHEAD_TOP],

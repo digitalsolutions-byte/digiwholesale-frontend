@@ -1,8 +1,14 @@
+import { getLensSummaryLabel } from '../../constants';
+
 export default function SaveDialog({
     isOpen,
     onClose,
     snapshotUrl,
     selectedGlass,
+    lensConfig,
+    biometrics,
+    frameFit,
+    onAddToOrder,
 }) {
     if (!isOpen || !snapshotUrl) return null;
 
@@ -52,6 +58,17 @@ export default function SaveDialog({
                                 Shape: <span className="font-semibold text-gray-700">{selectedGlass.shape}</span>
                                 {selectedGlass.frameWidthMm ? ` • Width: ${selectedGlass.frameWidthMm}mm` : ''}
                             </p>
+                            {lensConfig && (
+                                <p className="text-[11px] font-semibold text-indigo-600 mt-0.5">
+                                    Lens & Coating: {getLensSummaryLabel(lensConfig)}
+                                </p>
+                            )}
+                            {biometrics && (
+                                <p className="text-[11px] font-medium text-gray-600 mt-0.5">
+                                    Est. PD: <span className="font-mono font-bold">{biometrics.pdMm}mm</span> (R {biometrics.rightPdMm} / L {biometrics.leftPdMm})
+                                    {frameFit ? ` • ${frameFit.fitLabel} (${frameFit.fitScore}%)` : ''}
+                                </p>
+                            )}
                         </div>
                         {selectedGlass.price > 0 && (
                             <div className="text-right">
@@ -73,13 +90,26 @@ export default function SaveDialog({
                     <button
                         type="button"
                         onClick={handleDownload}
-                        className="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 hover:shadow-indigo-500/30 flex items-center justify-center gap-2"
+                        className="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-500/20 hover:shadow-indigo-500/30 flex items-center justify-center gap-2 cursor-pointer"
                     >
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                         </svg>
                         Download Image
                     </button>
+                    {onAddToOrder && selectedGlass && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onClose();
+                                onAddToOrder();
+                            }}
+                            className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                            <span>🛒</span>
+                            Add to Order
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

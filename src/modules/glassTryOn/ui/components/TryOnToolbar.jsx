@@ -5,6 +5,10 @@ export default function TryOnToolbar({
     transforms,
     updateTransform,
     resetTransforms,
+    transforms3d,
+    updateTransform3d,
+    tryOnMode = '2.5D',
+    onSwitchTryOnMode,
     hideGlasses,
     setHideGlasses,
     showFaceMesh,
@@ -18,12 +22,34 @@ export default function TryOnToolbar({
 
     return (
         <div className="bg-white/85 backdrop-blur-md border border-gray-200/80 rounded-2xl p-4 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+                    <div className={`w-2 h-2 rounded-full animate-pulse ${tryOnMode === '3D' ? 'bg-violet-500' : 'bg-indigo-500'}`} />
                     <h4 className="text-xs font-bold uppercase tracking-wider text-gray-700">
-                        2.5D Tracking & Calibration
+                        {tryOnMode === '3D' ? '3D Mesh Tracking & Calibration' : '2.5D Tracking & Calibration'}
                     </h4>
+                    {onSwitchTryOnMode && (
+                        <div className="inline-flex items-center bg-gray-100 p-0.5 rounded-lg text-[10px] font-extrabold border border-gray-200">
+                            <button
+                                type="button"
+                                onClick={() => onSwitchTryOnMode('2.5D')}
+                                className={`px-2 py-0.5 rounded-md cursor-pointer transition-all ${
+                                    tryOnMode === '2.5D' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                2.5D
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onSwitchTryOnMode('3D')}
+                                className={`px-2 py-0.5 rounded-md cursor-pointer transition-all ${
+                                    tryOnMode === '3D' ? 'bg-violet-600 text-white' : 'text-gray-600 hover:text-gray-900'
+                                }`}
+                            >
+                                3D
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -38,7 +64,7 @@ export default function TryOnToolbar({
                             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0 0l-5-5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
                             </svg>
-                            Fullscreen
+                            {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
                         </button>
                     )}
 
@@ -87,7 +113,7 @@ export default function TryOnToolbar({
                 <div className="flex items-center justify-between bg-slate-900 text-white px-3.5 py-2 rounded-xl text-[11px] font-mono shadow-inner">
                     <div className="flex items-center gap-1.5 text-slate-300">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                        <span>Pose 2.5D:</span>
+                        <span>{tryOnMode === '3D' ? '3D Engine Pose:' : 'Pose 2.5D:'}</span>
                     </div>
                     <div className="flex items-center gap-3 font-semibold">
                         <span title="Head Yaw (Left / Right)">
@@ -183,7 +209,7 @@ export default function TryOnToolbar({
                         <button
                             type="button"
                             onClick={() => updateTransform('showShadow', !transforms.showShadow)}
-                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors ${
+                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
                                 transforms.showShadow ? 'bg-indigo-600' : 'bg-gray-300'
                             }`}
                         >
@@ -194,6 +220,60 @@ export default function TryOnToolbar({
                             />
                         </button>
                     </div>
+
+                    {/* Extra 3D Model Depth, Tilt & Head Occluder Controls */}
+                    {tryOnMode === '3D' && transforms3d && updateTransform3d && (
+                        <>
+                            <div className="space-y-1.5 bg-violet-50/60 p-2.5 rounded-xl border border-violet-200/70">
+                                <div className="flex justify-between text-xs font-medium text-violet-900">
+                                    <span>3D Depth (Z)</span>
+                                    <span className="font-mono text-violet-700 font-semibold">{Number(transforms3d.depthZ ?? 0)}px</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={ADJUSTMENT_LIMITS.depthZ.min}
+                                    max={ADJUSTMENT_LIMITS.depthZ.max}
+                                    step={ADJUSTMENT_LIMITS.depthZ.step}
+                                    value={Number(transforms3d.depthZ ?? 0)}
+                                    onChange={(e) => updateTransform3d('depthZ', parseFloat(e.target.value))}
+                                    className="w-full h-1.5 bg-violet-200 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                                />
+                            </div>
+
+                            <div className="space-y-1.5 bg-violet-50/60 p-2.5 rounded-xl border border-violet-200/70">
+                                <div className="flex justify-between text-xs font-medium text-violet-900">
+                                    <span>3D Pitch Tilt</span>
+                                    <span className="font-mono text-violet-700 font-semibold">{Number(transforms3d.pitchOffsetDeg ?? 0)}°</span>
+                                </div>
+                                <input
+                                    type="range"
+                                    min={ADJUSTMENT_LIMITS.pitchOffsetDeg.min}
+                                    max={ADJUSTMENT_LIMITS.pitchOffsetDeg.max}
+                                    step={ADJUSTMENT_LIMITS.pitchOffsetDeg.step}
+                                    value={Number(transforms3d.pitchOffsetDeg ?? 0)}
+                                    onChange={(e) => updateTransform3d('pitchOffsetDeg', parseFloat(e.target.value))}
+                                    className="w-full h-1.5 bg-violet-200 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                                />
+                            </div>
+
+                            <div className="flex items-center justify-between bg-violet-50/60 p-2.5 rounded-xl border border-violet-200/70">
+                                <span className="text-xs font-medium text-violet-900">Ear Occlusion</span>
+                                <button
+                                    type="button"
+                                    onClick={() => updateTransform3d('headOccluder', !transforms3d.headOccluder)}
+                                    className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
+                                        transforms3d.headOccluder !== false ? 'bg-violet-600' : 'bg-gray-300'
+                                    }`}
+                                >
+                                    <div
+                                        className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
+                                            transforms3d.headOccluder !== false ? 'translate-x-4' : 'translate-x-0'
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
 

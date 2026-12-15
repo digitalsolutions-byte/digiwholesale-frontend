@@ -6,6 +6,7 @@ import { toast } from 'react-toastify';
 import api from '../../services/apiInstance';
 import { PATHS } from '../../routes/paths';
 import { getProductDisplayImage } from '../../utils/productUtils';
+import { mapErpProductToTryOnGlass } from '../../modules/glassTryOn';
 
 const EcommerceCatalog = ({ defaultCategory }) => {
     const location = useLocation();
@@ -254,6 +255,23 @@ const EcommerceCatalog = ({ defaultCategory }) => {
         return { totalItems, totalPcs, totalPrice };
     }, [cart]);
 
+    // Launch Virtual Glass Try-On preloaded with this frame & color variant
+    const handleTryOnProduct = (e, product, colorOverride = '') => {
+        if (e) e.stopPropagation();
+        const tryOnGlass = mapErpProductToTryOnGlass(product, colorOverride);
+        if (!tryOnGlass?.imageUrl) {
+            toast.info('This frame has no product image uploaded for Try-On yet.');
+            return;
+        }
+        navigate(PATHS.GLASS_TRYON, {
+            state: {
+                preloadGlass: tryOnGlass,
+                sourceProduct: product,
+                selectedColor: colorOverride || tryOnGlass.color || '',
+            },
+        });
+    };
+
     // Handle Checkout Action -> Redirect to Order Page with prefilled cart items
     const handleCheckout = () => {
         if (cart.length === 0) {
@@ -492,21 +510,34 @@ const EcommerceCatalog = ({ defaultCategory }) => {
                                                 ₹{product.price || 0}
                                             </span>
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                if (hasColors && activeColorObj) {
-                                                    handleAddToCart(product, activeColorObj, 1);
-                                                } else {
-                                                    handleAddToCart(product, null, 1);
-                                                }
-                                            }}
-                                            className="px-3 py-1.5 bg-[#2980B9] hover:bg-[#2471A3] text-white text-xs font-bold rounded-xl transition shadow-2xs active:scale-95 flex items-center gap-1 flex-shrink-0"
-                                        >
-                                            <Icon icon="lucide:plus" className="text-xs" />
-                                            <span>Add</span>
-                                        </button>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            {getProductDisplayImage(product, activeCardColor) !== '/placeholder-product.png' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => handleTryOnProduct(e, product, activeCardColor)}
+                                                    className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold rounded-xl transition active:scale-95 flex items-center gap-1 cursor-pointer"
+                                                    title="Test frame in Virtual Try-On Studio"
+                                                >
+                                                    <Icon icon="lucide:scan-face" className="text-xs" />
+                                                    <span>Try On</span>
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (hasColors && activeColorObj) {
+                                                        handleAddToCart(product, activeColorObj, 1);
+                                                    } else {
+                                                        handleAddToCart(product, null, 1);
+                                                    }
+                                                }}
+                                                className="px-3 py-1.5 bg-[#2980B9] hover:bg-[#2471A3] text-white text-xs font-bold rounded-xl transition shadow-2xs active:scale-95 flex items-center gap-1 flex-shrink-0 cursor-pointer"
+                                            >
+                                                <Icon icon="lucide:plus" className="text-xs" />
+                                                <span>Add</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             );
@@ -717,6 +748,16 @@ const EcommerceCatalog = ({ defaultCategory }) => {
                                         <span className="px-2 py-0.5 text-[9px] font-extrabold bg-emerald-100 text-emerald-800 rounded">
                                             {Number(selectedProduct.qty) > 0 ? 'IN STOCK' : 'OUT OF STOCK'}
                                         </span>
+                                        {getProductDisplayImage(selectedProduct, selectedColor) !== '/placeholder-product.png' && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleTryOnProduct(e, selectedProduct, selectedColor)}
+                                                className="ml-auto px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <Icon icon="lucide:scan-face" className="text-xs" />
+                                                <span>Try On</span>
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -935,6 +976,16 @@ const EcommerceCatalog = ({ defaultCategory }) => {
                                     <div className="pt-1 flex items-center gap-2">
                                         <span className="text-lg font-black text-gray-900">₹{selectedProduct.price || 0}</span>
                                         <span className="text-xs text-gray-400 font-semibold">• {selectedProduct.dimensions || '55 - 18 - 145'}</span>
+                                        {getProductDisplayImage(selectedProduct, selectedColor) !== '/placeholder-product.png' && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleTryOnProduct(e, selectedProduct, selectedColor)}
+                                                className="ml-auto px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                                <Icon icon="lucide:scan-face" className="text-sm" />
+                                                <span>Try On Studio</span>
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
