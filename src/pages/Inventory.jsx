@@ -29,6 +29,12 @@ import { uploadMultipleDocuments } from "../services/bucketService";
 import LensMatrixModal from "../components/ui/LensMatrixModal";
 import LensSphAddMatrixModal from "../components/ui/LensSphAddMatrixModal";
 
+const isContactLens = (cat) => {
+    if (!cat) return false;
+    const c = String(cat).trim().toUpperCase().replace(/[\s_]+/g, "_");
+    return c === "CONTACT_LENS";
+};
+
 const Modal = ({ children, onClose, maxWidth = "max-w-5xl" }) => {
     return createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
@@ -394,7 +400,6 @@ export default function Inventory() {
 
     const LENS_FIELDS = ["sph", "cyl", "index", "axis", "coating", "disposability", "expiry", "pairOrSingle"];
     const isLensCategory = (v) => Boolean(v && (v.toLowerCase().includes("lens") || v.toLowerCase().includes("glass") || v.toLowerCase().includes("contact lens")));
-    const isContactLens = (v) => Boolean(v && v.trim().toUpperCase().replace(/[\s_]+/g, "_") === "CONTACT_LENS");
     const isFrameCategory = (v) => Boolean(v && v.toLowerCase().includes("frame"));
     const isRequireImageCategory = (v) => Boolean(v && (v.toLowerCase().includes("frame") || v.toLowerCase().includes("sunglass")));
 
@@ -2655,12 +2660,6 @@ function InventoryTable({ fromDate, setFromDate, toDate, setToDate, keyword, set
 
     const addInventoryRow = () => setInventoryRows(prev => [...prev, { ...emptyInventoryRow }]);
     const removeInventoryRow = (index) => setInventoryRows(prev => prev.length === 1 ? prev : prev.filter((_, i) => i !== index));
-
-    const isContactLens = (cat) => {
-        if (!cat) return false;
-        const c = cat.trim().toUpperCase().replace(/[\s_]+/g, " ");
-        return c === "CONTACT LENS" || c === "CONTACT_LENS";
-    };
 
     const validateInventoryRows = () => {
         for (let i = 0; i < inventoryRows.length; i++) {
