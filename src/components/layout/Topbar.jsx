@@ -20,6 +20,7 @@ import { selectCurrentUser, selectCurrentTenant } from '../../store/slices/authS
 import { PATHS } from '../../routes/paths';
 import { getAllSystemNotifications } from '../../services/notificationService';
 import NotificationsPopover from './NotificationsPopover';
+import { DEMO_GUARD_STORAGE_KEY } from '../ui/ScreenCaptureGuard';
 
 const Topbar = ({ onMenuClick }) => {
     const navigate = useNavigate();
@@ -37,6 +38,34 @@ const Topbar = ({ onMenuClick }) => {
     const totalCount = notificationsData.summary?.total || notificationsData.notifications?.length || 0;
     const urgentCount = notificationsData.summary?.urgentCount || 0;
     const [loadingNotifications, setLoadingNotifications] = useState(false);
+
+    // Demo / Screen-Share Guard Mode (repeats legal warning every 2 mins when enabled)
+    const [demoGuardEnabled, setDemoGuardEnabled] = useState(() => {
+        try {
+            return localStorage.getItem(DEMO_GUARD_STORAGE_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        const handleGuardSync = (e) => {
+            setDemoGuardEnabled(Boolean(e?.detail?.enabled));
+        };
+        window.addEventListener('demo-guard-changed', handleGuardSync);
+        return () => window.removeEventListener('demo-guard-changed', handleGuardSync);
+    }, []);
+
+    const handleToggleDemoGuard = () => {
+        const next = !demoGuardEnabled;
+        try {
+            localStorage.setItem(DEMO_GUARD_STORAGE_KEY, String(next));
+        } catch {
+            // Ignore storage errors
+        }
+        setDemoGuardEnabled(next);
+        window.dispatchEvent(new CustomEvent('demo-guard-changed', { detail: { enabled: next } }));
+    };
 
     const fetchNotifications = async () => {
         try {
@@ -214,6 +243,48 @@ const Topbar = ({ onMenuClick }) => {
 
             {/* ── Right: actions ────────────────────────────────────────── */}
             <Stack direction="row" alignItems="center" spacing={1}>
+
+                {/* Screen-Share / Demo Guard Toggle (5-min repeating legal warning) */}
+                <Tooltip
+                    title={
+                        demoGuardEnabled
+                            ? 'Demo Guard ACTIVE: Legal warning pops up every 5 mins. Click to turn off.'
+                            : 'Enable Demo Guard: Show legal warning every 5 mins while sharing screen with clients.'
+                    }
+                    placement="bottom"
+                >
+                    <Box
+                        onClick={handleToggleDemoGuard}
+                        sx={{
+                            px: 1.2,
+                            py: '4px',
+                            borderRadius: '10px',
+                            bgcolor: demoGuardEnabled ? 'rgba(239, 68, 68, 0.28)' : 'rgba(255, 255, 255, 0.1)',
+                            color: demoGuardEnabled ? '#FECACA' : 'rgba(255, 255, 255, 0.85)',
+                            border: demoGuardEnabled ? '1px solid rgba(248, 113, 113, 0.7)' : '1px solid rgba(255, 255, 255, 0.22)',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            letterSpacing: '0.03em',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.6,
+                            transition: 'all .2s',
+                            '&:hover': {
+                                bgcolor: demoGuardEnabled ? 'rgba(239, 68, 68, 0.42)' : 'rgba(255, 255, 255, 0.2)',
+                                transform: 'scale(1.02)'
+                            }
+                        }}
+                    >
+                        <Icon
+                            icon={demoGuardEnabled ? 'mdi:shield-alert' : 'mdi:shield-outline'}
+                            style={{ fontSize: '15px', color: demoGuardEnabled ? '#FCA5A5' : '#FFFFFF' }}
+                        />
+                        {!isMobile && (
+                            <span>{demoGuardEnabled ? 'Demo Guard ON (5m)' : 'Demo Guard'}</span>
+                        )}
+                    </Box>
+                </Tooltip>
 
                 {/* Confidential Demo Access NDA Button — only visible for demo-mode users */}
                 {showDemoNdaButton && (

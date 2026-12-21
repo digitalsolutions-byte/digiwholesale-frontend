@@ -14,6 +14,7 @@ import CustomToggle from '../components/ui/CustomToggle';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import OrderLensRangeModal from '../components/ui/OrderLensRangeModal';
 import OrderMatrixQuickOrderModal from '../components/ui/OrderMatrixQuickOrderModal';
+import { isDemoGuardActive } from '../components/ui/ScreenCaptureGuard';
 
 import { getAllCustomers, getCustomerById } from '../services/customerService';
 import {
@@ -2334,6 +2335,12 @@ const OrderWizard = () => {
     };
 
     const handleNext = async () => {
+        if (isDemoGuardActive() && activeStep < steps.length - 1) {
+            setActiveStep(prev => prev + 1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+
         // Clean out empty product rows first if we are in Step 2 (Product details)
         if (activeStep === 1) {
             const cleanedProducts = (formik.values.products || []).filter(prod => {
@@ -5199,7 +5206,7 @@ const OrderWizard = () => {
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                if (idx <= activeStep || isStepValid(activeStep) || isReadOnly) {
+                                                if (idx <= activeStep || isStepValid(activeStep) || isReadOnly || isDemoGuardActive()) {
                                                     setActiveStep(idx);
                                                 } else {
                                                     toast.warning(`Please complete the current step first.`);

@@ -8,6 +8,7 @@ import { Icon } from '@iconify/react';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
+import { isDemoGuardActive } from '../components/ui/ScreenCaptureGuard';
 import {
     toggleVerificationMode,
     toggleFieldRejection
@@ -752,7 +753,7 @@ export default function RegisterCustomer() {
         };
 
         if (activeStep < steps.length - 1) {
-            if (isStepValid(activeStep)) {
+            if (isDemoGuardActive() || isStepValid(activeStep)) {
                 setStep(activeStep + 1);
                 return;
             }
@@ -1343,7 +1344,7 @@ export default function RegisterCustomer() {
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                if (idx <= activeStep || isStepValid(activeStep) || isReadOnlyMode || isApprovalMode || isEditMode) {
+                                                if (idx <= activeStep || isStepValid(activeStep) || isReadOnlyMode || isApprovalMode || isEditMode || isDemoGuardActive()) {
                                                     setStep(idx);
                                                 } else {
                                                     toast.warning(`Please complete the current step first.`);
