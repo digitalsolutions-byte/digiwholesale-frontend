@@ -1764,11 +1764,52 @@ const OrderWizard = () => {
     }, []);
 
     // Handle Product Name Search
-    // Local store for search timer
+    // Local store for search timer and request cancellation counter
     const searchTimeout = useRef(null);
+    const searchRequestId = useRef(0);
+
+    const escapeRegExp = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const filterAndSortProducts = (items, query) => {
+        const q = (query || '').trim();
+        if (!q) return items;
+        const lowerQ = q.toLowerCase();
+        const wordStartRe = new RegExp(`(?:^|[\\s\\-_/.,(])${escapeRegExp(q)}`, 'i');
+
+        const getRank = (item) => {
+            const name = (item?.label || item?.productName || item?.name || '').trim();
+            const lowerName = name.toLowerCase();
+            if (lowerName === lowerQ) return 0;
+            if (lowerName.startsWith(lowerQ)) return 1;
+            if (wordStartRe.test(name)) return 2;
+            if (lowerName.includes(lowerQ)) return 3;
+            return 4;
+        };
+
+        return items
+            .map(item => ({ item, rank: getRank(item) }))
+            .filter(entry => entry.rank < 4)
+            .sort((a, b) => {
+                if (a.rank !== b.rank) return a.rank - b.rank;
+                const nameA = (a.item?.label || a.item?.productName || a.item?.name || '').toLowerCase();
+                const nameB = (b.item?.label || b.item?.productName || b.item?.name || '').toLowerCase();
+                const posA = nameA.indexOf(lowerQ);
+                const posB = nameB.indexOf(lowerQ);
+                if (posA !== posB) return posA - posB;
+                return nameA.localeCompare(nameB);
+            })
+            .map(entry => entry.item);
+    };
 
     const searchProductsForIndex = (search = '', index) => {
         if (searchTimeout.current) clearTimeout(searchTimeout.current);
+        const requestId = ++searchRequestId.current;
+        const trimmedSearch = (search || '').trim();
+
+        setLoadingProductNames(true);
+        if (trimmedSearch) {
+            setProductNames(prev => filterAndSortProducts(prev, trimmedSearch));
+        }
 
         searchTimeout.current = setTimeout(async () => {
             const product = formik.values.products[index];
@@ -1777,16 +1818,16 @@ const OrderWizard = () => {
             const brandName = configs.brand?.find(b => b._id === brandId)?.name || '';
             const categoryName = configs.category?.find(c => c._id === categoryId)?.name || '';
 
-            console.log('Searching products for index:', index, { search, brand: brandName, category: categoryName });
-            setLoadingProductNames(true);
             try {
-                const response = await getProductNames(search, 1, 100, brandName, categoryName);
+                const response = await getProductNames(trimmedSearch, 1, 100, brandName, categoryName);
+                if (requestId !== searchRequestId.current) return;
+
                 const rawData = response?.data || response;
                 const items = Array.isArray(rawData?.data)
                     ? rawData.data
                     : (Array.isArray(rawData) ? rawData : (Array.isArray(response) ? response : []));
-                console.log('Fetched products:', items);
-                setProductNames(items.map(p => {
+
+                const mapped = items.map(p => {
                     const sellingP = p.sellingPrice != null && Number(p.sellingPrice) > 0 ? Number(p.sellingPrice) : Number(p.price || p.mrp || 0);
                     return {
                         value: p._id || p.id || p.productName || '',
@@ -1797,11 +1838,17 @@ const OrderWizard = () => {
                         mrp: Number(p.mrp || 0),
                         raw: { ...p, sellingPrice: sellingP }
                     };
-                }));
+                });
+
+                setProductNames(trimmedSearch ? filterAndSortProducts(mapped, trimmedSearch) : mapped);
             } catch (error) {
-                console.error('Failed to fetch product names:', error);
+                if (requestId === searchRequestId.current) {
+                    console.error('Failed to fetch product names:', error);
+                }
             } finally {
-                setLoadingProductNames(false);
+                if (requestId === searchRequestId.current) {
+                    setLoadingProductNames(false);
+                }
             }
         }, 300);
     };
